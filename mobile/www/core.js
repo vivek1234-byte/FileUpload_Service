@@ -57,6 +57,23 @@ export function sortFiles(files, mode = 'name-asc') {
   return list.sort(orders[mode] ?? tie);
 }
 
+// ------------------------------------------------------------------ preview
+// Which built-in viewer can show a file, by extension. null = no preview (e.g. .docx, .zip).
+const PREVIEW_KINDS = {
+  image: 'jpg jpeg png gif webp bmp svg avif ico',
+  video: 'mp4 webm m4v 3gp mkv mov',
+  audio: 'mp3 m4a wav ogg oga flac aac opus',
+  pdf: 'pdf',
+  text: 'txt md log csv tsv json xml yml yaml html htm css js mjs ts py java c cpp h hpp sh kt go rs ini conf cfg sql',
+};
+const PREVIEW_BY_EXT = Object.fromEntries(
+  Object.entries(PREVIEW_KINDS).flatMap(([kind, exts]) => exts.split(' ').map((e) => [e, kind])));
+
+export function previewKind(name) {
+  const dot = String(name).lastIndexOf('.');
+  return dot > 0 ? PREVIEW_BY_EXT[name.slice(dot + 1).toLowerCase()] ?? null : null;
+}
+
 // ------------------------------------------------------------------ app updates (GitHub Releases)
 export const REPO = 'vivek1234-byte/FileUpload_Service';
 

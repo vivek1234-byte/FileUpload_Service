@@ -1,8 +1,9 @@
 // VORTEX phone app: every file and account lives on this phone.
-import { Vault, formatBytes, NAME_RE, QUOTA_BYTES, MAX_FILE_BYTES, SORTS, sortFiles } from './core.js';
+import { Vault, formatBytes, NAME_RE, QUOTA_BYTES, MAX_FILE_BYTES, SORTS, sortFiles, previewKind } from './core.js';
 import { opfsBackend, phoneSpace } from './storage-opfs.js';
 import { exportFile, isPhoneApp } from './export.js';
 import { checkForUpdate, openUpdate } from './update.js';
+import { showPreview, closePreview } from './preview.js';
 
 const $ = (id) => document.getElementById(id);
 const plugins = () => window.Capacitor?.Plugins ?? {};
@@ -295,10 +296,34 @@ function openFileSheet(f) {
   badge(f.name, $('fs-badge'));
   $('fs-name').textContent = f.name;
   $('fs-meta').textContent = [formatBytes(f.size), f.modified ? `added ${formatDate(f.modified)}` : ''].filter(Boolean).join(' · ');
+  const canPreview = previewKind(f.name) !== null;
+  $('fs-preview').querySelector('small').textContent = canPreview ? 'Open it here, without leaving VORTEX' : `No preview for .${fileType(f.name).label} files: use Save to phone`;
+  $('fs-preview').disabled = !canPreview;
   $('fs-save').querySelector('b').textContent = isPhoneApp() ? 'Save to phone' : 'Download';
   $('fs-save').querySelector('small').textContent = isPhoneApp() ? 'Copy to Documents/VORTEX' : 'Save a copy to this computer';
   openDialog($('file-sheet'));
 }
+
+$('fs-preview').addEventListener('click', async () => {
+  const f = current;
+  closeDialog($('file-sheet'));
+  $('viewer-name').textContent = f.name;
+  $('viewer-meta').textContent = [formatBytes(f.size), formatDate(f.modified)].filter(Boolean).join(' · ');
+  openDialog($('viewer'));
+  try {
+    const file = await vault.get(me.key, f.name);
+    if (!file) throw new Error('File not found');
+    await showPreview(file, f.name, $('viewer-body'));
+  } catch (err) {
+    closeDialog($('viewer'));
+    toast(`${f.name}: ${err.message}`, true);
+  }
+});
+$('viewer').addEventListener('close', () => closePreview($('viewer-body')));
+$('viewer-save').addEventListener('click', () => {
+  closeDialog($('viewer'));
+  $('fs-save').click();
+});
 
 $('fs-save').addEventListener('click', async () => {
   const f = current;

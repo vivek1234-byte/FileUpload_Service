@@ -5,13 +5,15 @@
   "description": "VORTEX File Upload as an Android app. Files are stored on the phone.",
   "type": "module",
   "scripts": {
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "vendor": "node scripts/copy-vendor.mjs"
   },
   "dependencies": {
     "@capacitor/android": "8.6.2",
     "@capacitor/app": "8.1.2",
     "@capacitor/core": "8.6.2",
-    "@capacitor/filesystem": "8.1.5"
+    "@capacitor/filesystem": "8.1.5",
+    "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {
     "@capacitor/cli": "8.6.2"

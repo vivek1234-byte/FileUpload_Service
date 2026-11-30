@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Vault, cleanFilename, formatBytes, hashPassword, checkPassword, sortFiles, releaseBuild, newestRelease, MB } from '../www/core.js';
+import { Vault, cleanFilename, formatBytes, hashPassword, checkPassword, sortFiles, releaseBuild, newestRelease, previewKind, MB } from '../www/core.js';
 import { memoryBackend } from './memory-backend.js';
 
 const file = (name, size) => new File([new Uint8Array(size)], name);
@@ -215,4 +215,18 @@ test('drafts, pre-releases, missing apks and other repositories are ignored', ()
     release('app-v1.0.13'),
   ];
   assert.equal(newestRelease(releases, 12).build, 13);
+});
+
+
+// ------------------------------------------------------------------ preview
+test('preview picks the right viewer by extension', () => {
+  assert.equal(previewKind('Trip.JPG'), 'image');
+  assert.equal(previewKind('lecture.mp4'), 'video');
+  assert.equal(previewKind('song.mp3'), 'audio');
+  assert.equal(previewKind('resume.pdf'), 'pdf');
+  assert.equal(previewKind('notes.txt'), 'text');
+  assert.equal(previewKind('data.csv'), 'text');
+  assert.equal(previewKind('report.docx'), null);   // no built-in viewer
+  assert.equal(previewKind('archive.zip'), null);
+  assert.equal(previewKind('README'), null);        // no extension
 });

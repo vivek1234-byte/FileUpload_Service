@@ -211,6 +211,7 @@ dialog[open]::backdrop { animation: fade 0.2s ease-out; }
 .fs-name { font-weight: 700; word-break: break-all; }
 .sheet-item { width: 100%; display: flex; align-items: center; gap: 14px; padding: 12px 8px; border: none; background: none; text-align: left; border-radius: 12px; }
 .sheet-item:active { background: var(--surface-2); }
+.sheet-item:disabled { opacity: 0.5; cursor: default; }
 .sheet-item svg { width: 22px; height: 22px; color: var(--accent); }
 .sheet-item span { display: flex; flex-direction: column; }
 .sheet-item small { color: var(--muted); font-size: 0.8rem; }
@@ -218,6 +219,28 @@ dialog[open]::backdrop { animation: fade 0.2s ease-out; }
 .sheet-cancel { margin-top: 10px; }
 .version { text-align: center; margin-top: 10px; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 8px; font-weight: 600; }
+
+/* full-screen preview */
+.viewer { width: 100vw; max-width: 100vw; height: 100vh; height: 100dvh; max-height: none; margin: 0; padding: 0; border-radius: 0;
+          background: var(--bg); display: none; flex-direction: column; }
+.viewer[open] { display: flex; animation: fade 0.2s ease-out; }
+.viewer-bar { display: flex; align-items: center; gap: 8px; padding: calc(8px + var(--top)) 8px 8px; background: var(--surface);
+              border-bottom: 1px solid var(--line); flex: none; }
+.viewer-title { flex: 1; min-width: 0; }
+.viewer-name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.viewer-body { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 12px 12px calc(16px + var(--bottom)); gap: 12px; }
+.pv-image { max-width: 100%; max-height: 100%; object-fit: contain; margin: auto; border-radius: 8px; }
+.pv-video { width: 100%; max-height: 100%; margin: auto; border-radius: 10px; background: #000; }
+.pv-audio { width: 100%; max-width: 520px; margin: auto; }
+.pv-text { width: 100%; margin: 0; padding: 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line);
+           font: 0.82rem/1.5 ui-monospace, "Roboto Mono", "DejaVu Sans Mono", monospace; white-space: pre-wrap; word-break: break-word; }
+.pv-pdf { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.pv-page { background: #fff; border-radius: 4px; box-shadow: var(--shadow); max-width: 100%; }
+.pv-page canvas { display: block; border-radius: 4px; max-width: 100%; height: auto; }
+.pv-note { font-size: 0.8rem; text-align: center; }
+.pv-loading { margin: auto; color: var(--muted); }
+.pv-message { margin: auto; text-align: center; max-width: 320px; }
+.pv-message b { display: block; font-size: 1.05rem; margin-bottom: 6px; }
 
 /* centred dialogs */
 .dialog { width: min(400px, calc(100vw - 32px)); border-radius: 22px; padding: 22px; box-shadow: var(--shadow-lg); }

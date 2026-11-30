@@ -15,6 +15,8 @@ RUN npm ci --no-audit --no-fund
 COPY capacitor.config.json ./
 COPY www ./www
 COPY tests ./tests
+COPY scripts/copy-vendor.mjs ./scripts/
+RUN npm run vendor   # bundles the pdf.js viewer into www/vendor (pinned in package.json)
 
 # ---- tests (Jenkins "Test" stage)
 FROM web AS test
