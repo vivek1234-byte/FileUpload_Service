@@ -57,6 +57,32 @@ export function sortFiles(files, mode = 'name-asc') {
   return list.sort(orders[mode] ?? tie);
 }
 
+// ------------------------------------------------------------------ app updates (GitHub Releases)
+export const REPO = 'vivek1234-byte/FileUpload_Service';
+
+// "app-v1.0.13" -> 13 (the Jenkins build number, which is also the Android versionCode)
+export function releaseBuild(tag) {
+  const m = /^app-v\d+\.\d+\.(\d+)$/.exec(String(tag ?? ''));
+  return m ? Number(m[1]) : null;
+}
+
+// Picks the newest published release that has a vortex.apk from this repository,
+// and returns it only if it is newer than the installed build.
+export function newestRelease(releases, installedBuild, repo = REPO) {
+  const allowed = `https://github.com/${repo}/releases/download/`;
+  let best = null;
+  for (const r of Array.isArray(releases) ? releases : []) {
+    if (r.draft || r.prerelease) continue;
+    const build = releaseBuild(r.tag_name);
+    const apk = (r.assets ?? []).find((a) => a.name === 'vortex.apk' && String(a.browser_download_url).startsWith(allowed));
+    if (build === null || !apk) continue;
+    if (!best || build > best.build) {
+      best = { build, version: r.tag_name.slice('app-v'.length), url: apk.browser_download_url, size: apk.size };
+    }
+  }
+  return best && best.build > Number(installedBuild) ? best : null;
+}
+
 export function validateRegistration(username, password) {
   if (!NAME_RE.test(username)) return 'Username must be 3–20 letters, numbers, _ or -.';
   if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) return `Password must be ${MIN_PASSWORD}–${MAX_PASSWORD} characters.`;

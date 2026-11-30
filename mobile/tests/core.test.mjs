@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Vault, cleanFilename, formatBytes, hashPassword, checkPassword, sortFiles, MB } from '../www/core.js';
+import { Vault, cleanFilename, formatBytes, hashPassword, checkPassword, sortFiles, releaseBuild, newestRelease, MB } from '../www/core.js';
 import { memoryBackend } from './memory-backend.js';
 
 const file = (name, size) => new File([new Uint8Array(size)], name);
@@ -177,4 +177,42 @@ test('sorting: by date and by size, ties broken by name', () => {
   assert.deepEqual(names('smallest'), ['c.txt', 'a.txt', 'b.txt']);
   assert.deepEqual(names('unknown-mode'), ['a.txt', 'b.txt', 'c.txt']);  // falls back to A-Z
   assert.deepEqual(files.map((f) => f.name), ['b.txt', 'a.txt', 'c.txt']);  // original list untouched
+});
+
+
+// ------------------------------------------------------------------ app updates
+const asset = (tag, repo = 'vivek1234-byte/FileUpload_Service') => ({
+  name: 'vortex.apk', size: 3_100_000,
+  browser_download_url: `https://github.com/${repo}/releases/download/${tag}/vortex.apk`,
+});
+const release = (tag, extra = {}) => ({ tag_name: tag, assets: [asset(tag)], ...extra });
+
+test('release tags map to build numbers', () => {
+  assert.equal(releaseBuild('app-v1.0.13'), 13);
+  assert.equal(releaseBuild('app-v2.1.140'), 140);
+  assert.equal(releaseBuild('v1.0.13'), null);
+  assert.equal(releaseBuild(undefined), null);
+});
+
+test('an update is offered only when a newer build exists', () => {
+  const releases = [release('app-v1.0.12'), release('app-v1.0.14'), release('app-v1.0.13')];
+  const update = newestRelease(releases, 12);
+  assert.equal(update.build, 14);
+  assert.equal(update.version, '1.0.14');
+  assert.match(update.url, /app-v1\.0\.14\/vortex\.apk$/);
+  assert.equal(newestRelease(releases, 14), null);   // already up to date
+  assert.equal(newestRelease(releases, '14'), null); // build numbers may arrive as text
+  assert.equal(newestRelease([], 1), null);
+  assert.equal(newestRelease({ message: 'rate limited' }, 1), null);
+});
+
+test('drafts, pre-releases, missing apks and other repositories are ignored', () => {
+  const releases = [
+    release('app-v1.0.20', { draft: true }),
+    release('app-v1.0.19', { prerelease: true }),
+    { tag_name: 'app-v1.0.18', assets: [] },
+    { tag_name: 'app-v1.0.17', assets: [asset('app-v1.0.17', 'someone-else/FileUpload_Service')] },
+    release('app-v1.0.13'),
+  ];
+  assert.equal(newestRelease(releases, 12).build, 13);
 });

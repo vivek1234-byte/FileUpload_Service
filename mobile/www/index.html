@@ -28,6 +28,7 @@
     <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
     <symbol id="i-eye" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" fill="none"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></g></symbol>
     <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3 3.9M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7c1.7 0 3.2-.5 4.5-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-update" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"><circle cx="12" cy="12" r="9"/><path d="M12 16.5v-9m0 0-3.5 3.5M12 7.5l3.5 3.5"/></g></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" fill="none"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></g></symbol>
     <symbol id="i-files" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"><path d="M18 10h20l10 10v30a4 4 0 0 1-4 4H18a4 4 0 0 1-4-4V14a4 4 0 0 1 4-4z"/><path d="M38 10v10h10"/><path d="M22 32h18M22 40h12" stroke-linecap="round"/></g></symbol>
   </svg>
@@ -35,6 +36,18 @@
   <!-- ===================== signed out ===================== -->
   <div id="auth-screen" class="auth-screen" hidden>
     <button type="button" class="icon-btn theme-btn floating" aria-label="Switch between light and dark"><svg><use href="#i-moon"/></svg></button>
+    <div class="update-banner" hidden>
+      <span class="ub-icon"><svg><use href="#i-update"/></svg></span>
+      <div class="ub-text">
+        <b class="ub-title">Update available</b>
+        <span class="ub-sub"></span>
+        <div class="ub-bar" hidden><i></i></div>
+      </div>
+      <div class="ub-actions">
+        <button type="button" class="btn secondary ub-later">Later</button>
+        <button type="button" class="btn primary ub-go">Update</button>
+      </div>
+    </div>
     <div class="auth-card">
       <div class="brand-mark big" aria-hidden="true"><svg><use href="#i-logo"/></svg></div>
       <h1>VORTEX</h1>
@@ -78,6 +91,18 @@
     </header>
 
     <main>
+      <div class="update-banner" hidden>
+        <span class="ub-icon"><svg><use href="#i-update"/></svg></span>
+        <div class="ub-text">
+          <b class="ub-title">Update available</b>
+          <span class="ub-sub"></span>
+          <div class="ub-bar" hidden><i></i></div>
+        </div>
+        <div class="ub-actions">
+          <button type="button" class="btn secondary ub-later">Later</button>
+          <button type="button" class="btn primary ub-go">Update</button>
+        </div>
+      </div>
       <section class="storage-card" aria-label="Storage">
         <div class="storage-top">
           <div>

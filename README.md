@@ -22,6 +22,11 @@ delete (with confirm popups), delete account, and a 5 GB limit per account (200 
 | Accounts | Local to the phone; passwords stored as PBKDF2-SHA256 hashes |
 | Works on | Android 7 and newer. Installing needs no Play Store or fees. |
 
+**Updates:** when the app opens it checks this repository's Releases (read-only; no account, nothing about the
+user or their files is sent). If a newer build exists it shows **Update available → Update**: the app downloads
+`vortex.apk` and opens Android's "Update this app?" screen. The first time, Android asks to allow VORTEX to
+install apps. Android only accepts updates signed with the same key, so files are kept and a fake file is refused.
+
 **Install:** on the phone open the latest [release](https://github.com/vivek1234-byte/FileUpload_Service/releases/latest),
 tap `vortex.apk`, then *Open → Install* (allow installing from the browser when Android asks).
 Installing a newer release over the old one keeps your files.
@@ -31,7 +36,7 @@ Installing a newer release over the old one keeps your files.
 ```
 git push ──► GitHub ──(poll every minute)──► Jenkins
                                                │ Checkout
-                                               │ Test        docker build --target test mobile   (19 tests)
+                                               │ Test        docker build --target test mobile   (22 tests)
                                                │ Build APK   docker build --target apk ...       (signed .apk)
                                                ▼ Release     GitHub Releases: app-v1.0.<build>/vortex.apk
 ```
