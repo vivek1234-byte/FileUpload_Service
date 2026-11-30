@@ -1,33 +1,29 @@
-// VORTEX File Upload Service: Jenkins pipeline
+// VORTEX Android app: Jenkins pipeline
 //
-//   GitHub push -> Checkout -> Test -> Build image -> Push image -> Deploy -> Verify
+//   GitHub push -> Checkout -> Test -> Build APK -> Release (GitHub Releases)
 //
-// The Jenkins agent needs Docker and kubectl. Add these in
-// Manage Jenkins -> Credentials (the IDs must match):
-//   docker             Username with password   Docker Hub user + access token
-//   jenkins            Secret file              kubeconfig of your cluster
-//   vortex-secret-key  Secret text              any long random string (signs logins)
-//   minio-root         Username with password   MinIO admin user + password (8+ characters)
+// Everything runs inside Docker (see mobile/Dockerfile), so the Jenkins machine needs only Docker.
+// Add these in Manage Jenkins -> Credentials (the IDs must match):
+//   vortex-keystore            Secret file   the app's signing key (vortex-release.jks)
+//   vortex-keystore-password   Secret text   its password
+//   github-token               Secret text   GitHub token allowed to create releases in this repository
+//
+// Keep the signing key safe and never change it: phones only accept updates signed with the same key.
 
 pipeline {
     agent any
 
-    parameters {
-        choice(name: 'STORAGE_MODE', choices: ['pvc', 'emptydir', 'minio'],
-               description: 'pvc = files survive a pod delete, emptydir = files are lost, minio = object storage')
-    }
-
     triggers {
-        githubPush()   // runs when GitHub's webhook calls http://<jenkins>/github-webhook/
+        githubPush()   // runs when GitHub's webhook calls http://<jenkins>/github-webhook/ (the job also polls every minute)
     }
 
     environment {
-        IMAGE = 'vivekprasad7/vortex-file-upload'   // your Docker Hub repository
-        TAG   = "${env.BUILD_NUMBER}"
+        REPO = 'vivek1234-byte/FileUpload_Service'   // where the app is released
+        TAG  = "app-v1.0.${env.BUILD_NUMBER}"
     }
 
     options {
-        timeout(time: 20, unit: 'MINUTES')
+        timeout(time: 40, unit: 'MINUTES')   // the first build downloads the Android SDK
         buildDiscarder(logRotator(numToKeepStr: '10'))
     }
 
@@ -40,70 +36,58 @@ pipeline {
 
         stage('Test') {
             steps {
-                // Runs the pytest suite inside Docker (the "test" stage of the Dockerfile).
-                sh 'docker build --target test -t vortex-test:$TAG .'
+                // Runs the app's tests inside Docker (the "test" stage of mobile/Dockerfile).
+                sh 'docker build --target test mobile'
             }
         }
 
-        stage('Build image') {
+        stage('Build APK') {
             steps {
-                sh 'docker build -t $IMAGE:$TAG -t $IMAGE:latest .'
-            }
-        }
-
-        stage('Push image') {
-            steps {
-                withCredentials([usernamePassword(credentialsId: 'docker',
-                                                  usernameVariable: 'DOCKER_USER',
-                                                  passwordVariable: 'DOCKER_PASS')]) {
+                withCredentials([file(credentialsId: 'vortex-keystore', variable: 'KEYSTORE'),
+                                 string(credentialsId: 'vortex-keystore-password', variable: 'KEYSTORE_PASSWORD')]) {
                     sh '''
-                        echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
-                        docker push $IMAGE:$TAG
-                        docker push $IMAGE:latest
-                        docker logout
+                        rm -rf mobile/out
+                        # The key and password go in as build secrets, never into the image or the log.
+                        docker build --target apk --output mobile/out \
+                          --build-arg VERSION_CODE=$BUILD_NUMBER \
+                          --secret id=keystore,src=$KEYSTORE \
+                          --secret id=keystore_password,env=KEYSTORE_PASSWORD \
+                          mobile
+                        ls -l mobile/out/vortex.apk
                     '''
                 }
+                archiveArtifacts artifacts: 'mobile/out/vortex.apk', fingerprint: true
             }
         }
 
-        stage('Deploy') {
+        stage('Release') {
             steps {
-                withCredentials([file(credentialsId: 'jenkins', variable: 'KUBECONFIG'),
-                                 string(credentialsId: 'vortex-secret-key', variable: 'SECRET_KEY'),
-                                 usernamePassword(credentialsId: 'minio-root',
-                                                  usernameVariable: 'MINIO_USER',
-                                                  passwordVariable: 'MINIO_PASS')]) {
+                withCredentials([string(credentialsId: 'github-token', variable: 'GITHUB_TOKEN')]) {
                     sh '''
-                        kubectl apply -f k8s/namespace.yaml
+                        # 1. Create the release (tag app-v1.0.<build> on this commit)
+                        python3 - > release.json <<'EOF'
+import json, os
+print(json.dumps({
+    "tag_name": os.environ["TAG"],
+    "target_commitish": os.environ["GIT_COMMIT"],
+    "name": "VORTEX " + os.environ["TAG"][len("app-v"):],
+    "body": "VORTEX Android app, Jenkins build " + os.environ["BUILD_NUMBER"] + ".\\n\\n"
+            "Install: on your Android phone open this page, tap vortex.apk, then Open -> Install "
+            "(allow installing from your browser if asked). Installing over an older version keeps your files.",
+    "make_latest": "true",
+}))
+EOF
+                        curl -sS --fail-with-body -X POST \
+                          -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
+                          "https://api.github.com/repos/$REPO/releases" -d @release.json > created.json
+                        RELEASE_ID=$(python3 -c 'import json; print(json.load(open("created.json"))["id"])')
 
-                        # Secret built from Jenkins credentials, so no password is stored in Git
-                        kubectl -n vortex create secret generic vortex-secret \
-                          --from-literal=SECRET_KEY="$SECRET_KEY" \
-                          --from-literal=MINIO_ROOT_USER="$MINIO_USER" \
-                          --from-literal=MINIO_ROOT_PASSWORD="$MINIO_PASS" \
-                          --dry-run=client -o yaml | kubectl apply -f -
-
-                        kubectl apply -f k8s/service.yaml
-
-                        # Apply the chosen mode's files, using the image this build just pushed
-                        for f in k8s/$STORAGE_MODE/*.yaml; do
-                          sed "s|vortex-file-upload:latest|$IMAGE:$TAG|" "$f" | kubectl apply -f -
-                        done
-                    '''
-                }
-            }
-        }
-
-        stage('Verify') {
-            steps {
-                withCredentials([file(credentialsId: 'jenkins', variable: 'KUBECONFIG')]) {
-                    sh '''
-                        kubectl -n vortex rollout status deployment/vortex --timeout=180s
-                        kubectl -n vortex get pods,svc,pvc
-
-                        # Ask the new pod for /health: shows the pod name and storage mode
-                        kubectl -n vortex exec deploy/vortex -- python -c \
-                          "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8080/health').read().decode())"
+                        # 2. Attach the .apk to it
+                        curl -sS --fail-with-body -X POST \
+                          -H "Authorization: Bearer $GITHUB_TOKEN" -H "Content-Type: application/vnd.android.package-archive" \
+                          --data-binary @mobile/out/vortex.apk \
+                          "https://uploads.github.com/repos/$REPO/releases/$RELEASE_ID/assets?name=vortex.apk" > /dev/null
+                        rm -f release.json created.json
                     '''
                 }
             }
@@ -112,13 +96,10 @@ pipeline {
 
     post {
         success {
-            echo "Deployed ${env.IMAGE}:${env.TAG} in ${params.STORAGE_MODE} mode. Open http://<node-ip>:30080"
+            echo "Released ${env.TAG}: https://github.com/${env.REPO}/releases/latest (open it on your Android phone and install vortex.apk)"
         }
         failure {
             echo 'Pipeline failed: open the red stage above to see why.'
-        }
-        always {
-            sh 'docker image rm vortex-test:$TAG || true'
         }
     }
 }

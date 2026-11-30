@@ -1,0 +1,165 @@
+:root {
+  --bg: #f4f6f9;
+  --card: #ffffff;
+  --text: #17222d;
+  --muted: #5d6e80;
+  --line: #dde3ea;
+  --accent: #0a84c6;
+  --accent-text: #ffffff;
+  --danger: #c42a46;
+  --ok: #17804a;
+  --warn: #b26a00;
+  --radius: 10px;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f151c;
+    --card: #18212b;
+    --text: #e4ebf2;
+    --muted: #93a3b4;
+    --line: #2a3644;
+    --accent: #3aa9ec;
+    --accent-text: #06121b;
+    --danger: #ff6b84;
+    --ok: #4cc983;
+    --warn: #f0a640;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif; font-size: 15px; line-height: 1.5; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+h1, h2, h3 { margin: 0; line-height: 1.25; }
+h1 { font-size: 1.5rem; margin-bottom: 4px; }
+h2 { font-size: 1.05rem; }
+h3 { font-size: 1.1rem; margin-bottom: 8px; }
+p { margin: 0 0 10px; }
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; margin: 10px 0 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* top bar */
+.topbar { display: flex; align-items: center; gap: 16px; padding: 12px 20px; background: var(--card); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.brand { font-weight: 700; letter-spacing: 0.04em; margin-right: auto; }
+.brand .muted { font-weight: 400; letter-spacing: 0; }
+.logo { color: var(--accent); }
+.server { font-size: 0.82rem; color: var(--muted); }
+.server::before { content: "●"; margin-right: 6px; color: var(--muted); }
+.server.ok::before { color: var(--ok); }
+.server.down::before { color: var(--danger); }
+.user { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+
+main { max-width: 820px; margin: 24px auto; padding: 0 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 16px; }
+.row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+
+/* buttons and inputs */
+button, .button { font: inherit; cursor: pointer; border-radius: 8px; padding: 8px 14px; border: 1px solid transparent; display: inline-block; }
+button:disabled { opacity: 0.55; cursor: default; }
+.primary { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.secondary { background: transparent; color: var(--text); border-color: var(--line); }
+.danger { background: var(--danger); color: #fff; font-weight: 600; }
+.wide { width: 100%; margin-top: 6px; }
+.link { background: none; border: none; color: var(--accent); padding: 0; font-weight: 500; }
+.small-btn { padding: 4px 10px; font-size: 0.85rem; background: transparent; color: var(--accent); border-color: var(--line); }
+.small-btn.del { color: var(--danger); }
+button:focus-visible, .button:focus-within, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+label { display: block; font-size: 0.88rem; font-weight: 600; margin: 12px 0 4px; }
+input { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
+
+/* sign in */
+.auth { max-width: 420px; margin: 40px auto; padding: 26px; }
+.tabs { display: flex; gap: 4px; margin: 16px 0 4px; border-bottom: 1px solid var(--line); }
+.tab { background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 12px; color: var(--muted); font-weight: 600; }
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.error { color: var(--danger); font-size: 0.9rem; margin: 10px 0 0; }
+.hint { color: var(--muted); font-size: 0.82rem; margin: 10px 0 0; }
+
+/* storage meter */
+.meter { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; }
+.meter i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.3s ease; }
+.meter.warn i { background: var(--warn); }
+.meter.full i { background: var(--danger); }
+
+/* upload */
+.drop { text-align: center; border: 2px dashed var(--line); padding: 26px 20px; transition: border-color 0.15s, background 0.15s; }
+.drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+.drop p { margin-bottom: 8px; }
+.uploads { list-style: none; margin: 14px 0 0; padding: 0; text-align: left; }
+.uploads li { padding: 8px 0; border-top: 1px solid var(--line); font-size: 0.9rem; }
+.uploads .line { display: flex; justify-content: space-between; gap: 10px; }
+.uploads .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uploads .bar { height: 4px; margin-top: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.uploads .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+.uploads li.done .state { color: var(--ok); }
+.uploads li.failed .state { color: var(--danger); }
+.uploads li.failed .bar i { background: var(--danger); }
+
+/* file list */
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 0.8rem; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+td { padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+td.name { word-break: break-all; }
+.num { text-align: right; white-space: nowrap; color: var(--muted); }
+td.actions { text-align: right; white-space: nowrap; }
+td.actions button + button { margin-left: 6px; }
+.actions-col { width: 1%; }
+
+/* account */
+.account { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.account .small { margin: 4px 0 0; }
+.danger-outline { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); white-space: nowrap; }
+
+/* dialog and toast */
+dialog { border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; width: min(420px, calc(100vw - 32px)); background: var(--card); color: var(--text); }
+dialog::backdrop { background: rgba(10, 16, 24, 0.5); }
+#confirm-text { word-break: break-all; color: var(--muted); }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100vw - 32px); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-size: 0.9rem; box-shadow: 0 6px 24px rgba(0,0,0,0.25); }
+.toast.bad { background: var(--danger); color: #fff; }
+
+@media (max-width: 560px) {
+  .topbar { padding: 10px 16px; gap: 8px 12px; }
+  .server { order: 3; width: 100%; }
+  .card { padding: 16px; }
+  /* each file becomes a small block: name on top, size and buttons below */
+  #files thead { display: none; }
+  #files, #files tbody { display: block; }
+  #files tr { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  #files tr:last-child { border-bottom: none; }
+  #files td { border: none; padding: 0; }
+  #files td.name { grid-column: 1 / -1; }
+  #files td.num { text-align: left; font-size: 0.85rem; }
+  .account { flex-direction: column; align-items: stretch; }
+}
+
+/* ------------------------------------------------------------------ phone app additions */
+/* Keep the header clear of the status bar / notch (Android edge-to-edge). */
+.topbar { padding-top: calc(12px + max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px))); position: sticky; top: 0; z-index: 5; }
+main { margin-top: 16px; padding-bottom: calc(24px + max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))); }
+body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+button, .button, input { min-height: 42px; }
+.link, .tab { min-height: 0; }
+#phone-space { margin: 8px 0 0; }
+
+.drop { padding: 20px; }
+.drop .button { font-size: 1.05rem; padding: 11px 26px; }
+
+/* file list: name on top, size + buttons below */
+.files { list-style: none; margin: 0; padding: 0; }
+.files li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 8px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.files li:last-child { border-bottom: none; }
+.files .name { grid-column: 1 / -1; word-break: break-all; font-weight: 500; }
+.files .size { color: var(--muted); font-size: 0.85rem; }
+.files .actions { display: flex; gap: 6px; }
+.files .actions button { min-height: 36px; }
+
+.note { font-size: 0.88rem; line-height: 1.55; color: var(--muted); background: color-mix(in srgb, var(--accent) 7%, var(--card)); }
+.note b { color: var(--text); }
+.note code { font-size: 0.85em; }
+
+.toast { bottom: calc(24px + max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))); }
+.uploads .state { white-space: nowrap; }

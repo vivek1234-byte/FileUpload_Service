@@ -1,0 +1,147 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Vault, cleanFilename, formatBytes, hashPassword, checkPassword, MB } from '../www/core.js';
+import { memoryBackend } from './memory-backend.js';
+
+const file = (name, size) => new File([new Uint8Array(size)], name);
+const newVault = (opts) => {
+  const backend = memoryBackend();
+  return { vault: new Vault(backend, opts), backend };
+};
+
+// ------------------------------------------------------------------ accounts
+test('register, sign in, names are case-insensitive but keep their capitals', async () => {
+  const { vault } = newVault();
+  await vault.register('Alice_1', 'secret123');
+  const me = await vault.login('alice_1', 'secret123');
+  assert.deepEqual(me, { key: 'alice_1', display: 'Alice_1' });
+});
+
+test('a name can only be taken once (any capitals)', async () => {
+  const { vault } = newVault();
+  await vault.register('alice', 'secret123');
+  await assert.rejects(vault.register('ALICE', 'another1'), /already taken/);
+});
+
+test('wrong password and unknown user give the same error', async () => {
+  const { vault } = newVault();
+  await vault.register('alice', 'secret123');
+  const wrong = await vault.login('alice', 'nope-nope').catch((e) => e.message);
+  const unknown = await vault.login('bob', 'nope-nope').catch((e) => e.message);
+  assert.equal(wrong, unknown);
+});
+
+test('registration rules', async () => {
+  const { vault } = newVault();
+  await assert.rejects(vault.register('a!', 'secret123'), /Username/);
+  await assert.rejects(vault.register('alice', '123'), /Password/);
+});
+
+test('passwords are stored only as a PBKDF2 hash', async () => {
+  const { vault, backend } = newVault();
+  await vault.register('alice', 'secret123');
+  const stored = await backend.readText(['users.json']);
+  assert.ok(!stored.includes('secret123'));
+  assert.match(JSON.parse(stored).alice.hash, /^pbkdf2-sha256\$\d+\$[0-9a-f]+\$[0-9a-f]{64}$/);
+});
+
+test('password hashing round trip', async () => {
+  const stored = await hashPassword('pa55word', 'abcd', 1000);
+  assert.equal(await checkPassword('pa55word', stored), true);
+  assert.equal(await checkPassword('pa55wordX', stored), false);
+  assert.equal(await checkPassword('pa55word', 'garbage'), false);
+});
+
+// ------------------------------------------------------------------ files
+test('save, list, read back, delete', async () => {
+  const { vault } = newVault();
+  const { key } = await vault.register('alice', 'secret123');
+  await vault.save(key, new File(['hello'], 'notes.txt'));
+  assert.deepEqual(await vault.list(key), [{ name: 'notes.txt', size: 5 }]);
+  assert.equal(await (await vault.get(key, 'notes.txt')).text(), 'hello');
+  await vault.remove(key, 'notes.txt');
+  assert.deepEqual(await vault.list(key), []);
+  await assert.rejects(vault.remove(key, 'notes.txt'), /not found/);
+});
+
+test('users never see each other\'s files', async () => {
+  const { vault } = newVault();
+  const alice = (await vault.register('alice', 'secret123')).key;
+  const bob = (await vault.register('bob', 'secret123')).key;
+  await vault.save(alice, new File(['private'], 'diary.txt'));
+  assert.deepEqual(await vault.list(bob), []);
+  assert.equal(await vault.get(bob, 'diary.txt'), null);
+  await assert.rejects(vault.remove(bob, 'diary.txt'), /not found/);
+});
+
+test('file names are cleaned: no folders, no hidden files', () => {
+  assert.equal(cleanFilename('../../etc/passwd'), 'passwd');
+  assert.equal(cleanFilename('C:\\Users\\me\\photo 1.jpg'), 'photo_1.jpg');
+  assert.equal(cleanFilename('.hidden'), 'hidden');
+  assert.equal(cleanFilename('résumé.pdf'), 'resume.pdf');
+  assert.equal(cleanFilename('...'), null);
+  assert.equal(cleanFilename('a'.repeat(300)).length, 200);
+});
+
+// ------------------------------------------------------------------ limits
+test('the per-user quota blocks files past the limit', async () => {
+  const { vault } = newVault({ quota: 2 * MB });
+  const { key } = await vault.register('alice', 'secret123');
+  await vault.save(key, file('a.bin', 0.9 * MB));
+  await vault.save(key, file('b.bin', 0.9 * MB));
+  await assert.rejects(vault.save(key, file('c.bin', 0.9 * MB)), /Not enough space/);
+  await vault.save(key, file('b.bin', 0.9 * MB));   // replacing only counts the new size
+  await vault.remove(key, 'a.bin');                  // deleting frees space
+  await vault.save(key, file('c.bin', 0.9 * MB));
+});
+
+test('the quota is per user', async () => {
+  const { vault } = newVault({ quota: 1 * MB });
+  const alice = (await vault.register('alice', 'secret123')).key;
+  const bob = (await vault.register('bob', 'secret123')).key;
+  await vault.save(alice, file('a.bin', 0.9 * MB));
+  await vault.save(bob, file('b.bin', 0.9 * MB));
+});
+
+test('files being saved at the same time count against the quota', async () => {
+  const { vault } = newVault({ quota: 1 * MB });
+  const { key } = await vault.register('alice', 'secret123');
+  const results = await Promise.allSettled([vault.save(key, file('a.bin', 0.6 * MB)), vault.save(key, file('b.bin', 0.6 * MB))]);
+  assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+});
+
+test('single files over the per-file limit are refused', async () => {
+  const { vault } = newVault({ maxFile: 1 * MB });
+  const { key } = await vault.register('alice', 'secret123');
+  await assert.rejects(vault.save(key, file('big.bin', 2 * MB)), /Too large/);
+});
+
+// ------------------------------------------------------------------ delete account
+test('deleting an account removes its files and the account, and nobody else\'s', async () => {
+  const { vault } = newVault();
+  const alice = (await vault.register('alice', 'secret123')).key;
+  const bob = (await vault.register('bob', 'secret123')).key;
+  await vault.save(alice, new File(['1'], 'a.txt'));
+  await vault.save(alice, new File(['2'], 'b.txt'));
+  await vault.save(bob, new File(['3'], 'keep.txt'));
+
+  assert.deepEqual(await vault.deleteAccount(alice, 'secret123'), { deleted: 'alice', files: 2 });
+  assert.equal(await vault.account(alice), null);
+  assert.deepEqual(await vault.list(alice), []);
+  await assert.rejects(vault.login('alice', 'secret123'), /Wrong username or password/);
+  assert.deepEqual(await vault.list(bob), [{ name: 'keep.txt', size: 1 }]);
+});
+
+test('deleting an account needs the right password', async () => {
+  const { vault } = newVault();
+  const { key } = await vault.register('alice', 'secret123');
+  await vault.save(key, new File(['1'], 'a.txt'));
+  await assert.rejects(vault.deleteAccount(key, 'wrong-one'), /Wrong password/);
+  assert.equal((await vault.list(key)).length, 1);
+});
+
+test('sizes are shown in readable units', () => {
+  assert.equal(formatBytes(512), '512 B');
+  assert.equal(formatBytes(1536), '1.5 KB');
+  assert.equal(formatBytes(5 * 1024 * MB), '5.0 GB');
+});

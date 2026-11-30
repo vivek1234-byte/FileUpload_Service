@@ -1,15 +1,76 @@
 # VORTEX — File Upload Service
 
-A file upload/download service with a simple web page, built for practising
-Docker, Kubernetes storage (emptyDir vs PersistentVolumeClaim vs MinIO), Jenkins and GitHub.
+**Now an Android app.** Files and accounts are stored on the phone itself; nothing is uploaded anywhere.
+Jenkins tests and builds the app on every push and publishes it on this repository's
+[Releases](https://github.com/vivek1234-byte/FileUpload_Service/releases) page.
 
 ```
-frontend/   web page: sign in, upload, list, download, delete (index.html, style.css, app.js)
-backend/    Flask API: accounts, per-user files, health
-Dockerfile  one image with both (plus a "test" stage that runs the tests)
-k8s/        Kubernetes manifests: emptydir/, pvc/, minio/
-Jenkinsfile CI/CD: test -> build -> push -> deploy -> verify
+mobile/          the Android app (Capacitor): www/ screens + logic, tests/, android/ project, Dockerfile
+Jenkinsfile      CI/CD: checkout -> test -> build APK -> release on GitHub
+frontend/, backend/, k8s/, Dockerfile   the earlier website version (Kubernetes + emptyDir/PVC/MinIO), kept for reference
 ```
+
+## The Android app
+
+Same features as the website: separate password-protected accounts, add files, list, save a copy,
+delete (with confirm popups), delete account, and a 5 GB limit per account (200 MB per file).
+
+| | |
+|---|---|
+| Where files live | Inside the app, on the phone (the WebView's private file system). Uninstalling the app deletes them. |
+| "Save to phone" | Copies a file to `Documents/VORTEX`, where the Files app and other apps can open it |
+| Accounts | Local to the phone; passwords stored as PBKDF2-SHA256 hashes |
+| Works on | Android 7 and newer. Installing needs no Play Store or fees. |
+
+**Install:** on the phone open the latest [release](https://github.com/vivek1234-byte/FileUpload_Service/releases/latest),
+tap `vortex.apk`, then *Open → Install* (allow installing from the browser when Android asks).
+Installing a newer release over the old one keeps your files.
+
+### Pipeline
+
+```
+git push ──► GitHub ──(poll every minute)──► Jenkins
+                                               │ Checkout
+                                               │ Test        docker build --target test mobile   (16 tests)
+                                               │ Build APK   docker build --target apk ...       (signed .apk)
+                                               ▼ Release     GitHub Releases: app-v1.0.<build>/vortex.apk
+```
+
+Everything runs in Docker (`mobile/Dockerfile`: Node 24 + JDK 21 + Android SDK 36), so Jenkins needs only Docker.
+Jenkins credentials (IDs must match the Jenkinsfile):
+
+| ID | Kind | Value |
+|---|---|---|
+| `vortex-keystore` | Secret file | the signing key `vortex-release.jks` |
+| `vortex-keystore-password` | Secret text | its password |
+| `github-token` | Secret text | a GitHub token that may create releases in this repository |
+
+Create the signing key once, keep a backup, and never change it: Android only installs an update
+if it is signed with the same key as the installed app.
+
+```bash
+docker run --rm -it -u "$(id -u):$(id -g)" -v "$PWD":/k:z -w /k eclipse-temurin:21.0.12.1_1-jdk-noble \
+  keytool -genkeypair -keystore vortex-release.jks -alias vortex -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=VORTEX"
+```
+
+Build locally without Jenkins:
+
+```bash
+cd mobile
+docker build --target test .
+KEYSTORE_PASSWORD='…' docker build --target apk --output out --build-arg VERSION_CODE=1 \
+  --secret id=keystore,src=/path/to/vortex-release.jks --secret id=keystore_password,env=KEYSTORE_PASSWORD .
+```
+
+Try the screens in a desktop browser: `python3 -m http.server 8001 --directory mobile/www`, then open
+http://127.0.0.1:8001 (Chrome/Edge/Firefox support the same storage API). Logic tests: `cd mobile && npm test`.
+
+---
+
+# The earlier website version
+
+Everything below describes the website that ran on Kubernetes before the app replaced it.
+The code is still here and works; the Jenkinsfile no longer deploys it.
 
 ## The flow
 

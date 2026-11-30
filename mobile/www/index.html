@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>VORTEX</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo" aria-hidden="true">▲</span> VORTEX</div>
+    <div id="user-box" class="user" hidden>
+      <span id="user-name"></span>
+      <button type="button" id="logout" class="link">Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Signed out -->
+    <section id="auth" class="card auth" hidden>
+      <h1>Your files, on your phone</h1>
+      <p class="muted">Sign in, or create an account. Each account on this phone has its own private files.</p>
+      <div class="tabs" role="tablist">
+        <button type="button" id="tab-login" class="tab active" role="tab" aria-selected="true">Sign in</button>
+        <button type="button" id="tab-register" class="tab" role="tab" aria-selected="false">Create account</button>
+      </div>
+      <form id="auth-form" onsubmit="return false" novalidate>
+        <label for="username">Username</label>
+        <input id="username" autocomplete="username" maxlength="20" spellcheck="false" autocapitalize="off">
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" maxlength="200">
+        <p id="auth-error" class="error" role="alert" hidden></p>
+        <button type="submit" id="auth-submit" class="primary wide" disabled>Sign in</button>
+        <p id="auth-hint" class="hint"></p>
+      </form>
+    </section>
+
+    <!-- Signed in -->
+    <section id="app" hidden>
+      <div class="card">
+        <div class="row">
+          <h2>Storage</h2>
+          <span id="usage-text" class="muted"></span>
+        </div>
+        <div class="meter" aria-hidden="true"><i id="usage-bar"></i></div>
+        <p id="phone-space" class="muted small"></p>
+      </div>
+
+      <div id="drop" class="card drop">
+        <label class="button primary">
+          Add files
+          <input type="file" id="file-input" multiple hidden>
+        </label>
+        <p id="limits" class="muted small">Up to 200 MB per file · 5 GB in total</p>
+        <ul id="uploads" class="uploads"></ul>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <h2>Your files</h2>
+          <span id="count" class="muted"></span>
+        </div>
+        <p id="empty" class="muted">No files yet. Tap <b>Add files</b> above.</p>
+        <ul id="files" class="files" hidden></ul>
+      </div>
+
+      <div class="card note">
+        <b>Where your files are:</b> inside this app, on this phone. Nothing is uploaded anywhere.
+        <b>Save to phone</b> puts a copy in <code>Documents/VORTEX</code>.
+        Uninstalling the app deletes the files kept inside it.
+      </div>
+
+      <div class="card account">
+        <div>
+          <h2>Account</h2>
+          <p class="muted small">Deleting your account removes all your files for good.</p>
+        </div>
+        <button type="button" id="delete-account" class="secondary danger-outline">Delete account</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="confirm">
+    <form method="dialog">
+      <h3 id="confirm-title"></h3>
+      <p id="confirm-text"></p>
+      <div class="dialog-actions">
+        <button value="cancel" id="confirm-cancel" class="secondary">Cancel</button>
+        <button value="ok" id="confirm-ok" class="primary">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="delete-dialog">
+    <form id="delete-form" onsubmit="return false" novalidate>
+      <h3>Delete your account?</h3>
+      <p class="muted">This deletes <b id="delete-summary"></b> and your account from this phone. It can't be undone.</p>
+      <label for="delete-password">Type your password to confirm</label>
+      <input id="delete-password" type="password" autocomplete="current-password" maxlength="200">
+      <p id="delete-error" class="error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" id="delete-cancel" class="secondary">Cancel</button>
+        <button type="submit" id="delete-confirm" class="danger">Delete account</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

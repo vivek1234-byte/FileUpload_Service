@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">VORTEX</string>
+    <string name="title_activity_main">VORTEX</string>
+    <string name="package_name">app.vortex.files</string>
+    <string name="custom_url_scheme">app.vortex.files</string>
+</resources>

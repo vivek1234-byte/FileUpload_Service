@@ -4,3 +4,7 @@ __pycache__/
 backend/data/
 .pytest_cache/
 k8s/secret.yaml
+mobile/node_modules/
+mobile/out/
+*.jks
+*.keystore
