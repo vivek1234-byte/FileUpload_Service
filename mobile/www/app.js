@@ -460,13 +460,24 @@ document.querySelectorAll('.ub-later').forEach((b) => b.addEventListener('click'
 
 document.querySelectorAll('.ub-go').forEach((b) => b.addEventListener('click', () => {
   if (!update) return;
+  const { version } = update;
+  setBanner({ show: true, title: `Getting VORTEX ${version}`, sub: 'Opening your browser to download it…' });
   openUpdate(update);
-  setBanner({
-    show: true,
-    title: `Downloading VORTEX ${update.version}`,
-    sub: 'Your browser is downloading it. Open the download and tap "Update". Your files stay.',
-  });
+  // When the browser opens, this app goes to the background. If it is still on screen a few
+  // seconds later, the browser didn't open, so say what to do instead of looking stuck.
+  setTimeout(() => {
+    if (document.visibilityState !== 'visible') return;
+    setBanner({ show: true, title: `Get VORTEX ${version}`, sub: 'Your browser didn\'t open. In Chrome, open github.com/vivek1234-byte/FileUpload_Service/releases and tap vortex.apk.' });
+  }, 5000);
 }));
+
+// Back from the browser: explain the last step.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && update && !document.querySelector('.update-banner').hidden
+      && document.querySelector('.ub-title').textContent.startsWith('Getting')) {
+    setBanner({ show: true, title: `Install VORTEX ${update.version}`, sub: 'Open the downloaded vortex.apk (from the notification or Downloads) and tap "Update". Your files stay.' });
+  }
+});
 
 // Check again whenever the user comes back to the app (at most every 30 minutes).
 plugins().App?.addListener('resume', () => checkUpdates());
