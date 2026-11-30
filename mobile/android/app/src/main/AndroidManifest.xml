@@ -44,4 +44,7 @@
     <!-- Only Android 10 and older need these, for "Save to phone" (Documents/VORTEX). Newer Android needs no permission. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <!-- In-app updates: VORTEX downloads its own verified update and hands it to Android's installer.
+         Android asks the user once ("Install unknown apps" for VORTEX) and confirms each update. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 </manifest>

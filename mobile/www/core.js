@@ -94,7 +94,8 @@ export function newestRelease(releases, installedBuild, repo = REPO) {
     const apk = (r.assets ?? []).find((a) => a.name === 'vortex.apk' && String(a.browser_download_url).startsWith(allowed));
     if (build === null || !apk) continue;
     if (!best || build > best.build) {
-      best = { build, version: r.tag_name.slice('app-v'.length), url: apk.browser_download_url, size: apk.size };
+      const sha256 = /^sha256:([0-9a-f]{64})$/.exec(String(apk.digest ?? ''))?.[1] ?? null;  // GitHub's checksum of the file
+      best = { build, version: r.tag_name.slice('app-v'.length), url: apk.browser_download_url, size: apk.size, sha256 };
     }
   }
   return best && best.build > Number(installedBuild) ? best : null;

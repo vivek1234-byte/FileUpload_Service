@@ -2,7 +2,7 @@
 import { Vault, formatBytes, NAME_RE, QUOTA_BYTES, MAX_FILE_BYTES, SORTS, sortFiles, previewKind } from './core.js';
 import { opfsBackend, phoneSpace } from './storage-opfs.js';
 import { exportFile, isPhoneApp } from './export.js';
-import { checkForUpdate, openUpdate } from './update.js';
+import { checkForUpdate, downloadUpdate, installUpdate, canInstall, onInstallStatus, NeedsPermission } from './update.js';
 import { showPreview, closePreview } from './preview.js';
 
 const $ = (id) => document.getElementById(id);
@@ -453,59 +453,109 @@ addEventListener('drop', (e) => {
 });
 
 // ------------------------------------------------------------------ in-app updates
-let update = null;        // newer release found on GitHub
+// A new release is downloaded automatically, checked, then installed with one tap (or none, see UpdaterPlugin).
+let update = null;          // newer release found on GitHub
+let ready = null;           // { path } of the downloaded, verified update
+let phase = 'idle';         // idle | downloading | ready | permission | installing | failed
 let lastCheck = 0;
-let dismissed = null;     // build the user said "Later" to (until the app is reopened)
+let dismissed = null;       // build the user said "Later" to (until the app is reopened)
 
-function setBanner({ show, title, sub }) {
+function setBanner({ show, title, sub, go = null, later = true }) {
   document.querySelectorAll('.update-banner').forEach((b) => {
     b.hidden = !show;
     if (!show) return;
     b.querySelector('.ub-title').textContent = title;
     b.querySelector('.ub-sub').textContent = sub;
+    const goButton = b.querySelector('.ub-go');
+    goButton.hidden = !go;
+    if (go) goButton.textContent = go;
+    b.querySelector('.ub-later').hidden = !later;
   });
 }
 
-function showUpdate() {
-  if (!update || dismissed === update.build) return setBanner({ show: false });
-  setBanner({ show: true, title: 'Update available', sub: `VORTEX ${update.version} · ${formatBytes(update.size)}` });
+function showReady() {
+  phase = 'ready';
+  if (dismissed === update.build) return setBanner({ show: false });
+  setBanner({ show: true, title: `VORTEX ${update.version} is ready`, sub: 'Downloaded and checked: genuine VORTEX update. Your files stay.', go: 'Install' });
+}
+
+async function startDownload() {
+  phase = 'downloading';
+  const label = `Downloading VORTEX ${update.version}`;
+  setBanner({ show: dismissed !== update.build, title: label, sub: `0% of ${formatBytes(update.size)}`, later: true });
+  try {
+    ready = await downloadUpdate(update, (p) => {
+      if (dismissed !== update.build) setBanner({ show: true, title: label, sub: `${Math.round(p * 100)}% of ${formatBytes(update.size)}` });
+    });
+    showReady();
+  } catch (err) {
+    phase = 'failed';
+    setBanner({ show: true, title: 'Update download failed', sub: err.message || 'Check your internet connection.', go: 'Try again' });
+  }
+}
+
+async function install() {
+  phase = 'installing';
+  setBanner({ show: true, title: `Installing VORTEX ${update.version}…`, sub: 'The app will restart by itself. Your files stay.', later: false });
+  try {
+    await installUpdate(ready.path);
+  } catch (err) {
+    if (err instanceof NeedsPermission) {
+      phase = 'permission';
+      setBanner({ show: true, title: 'Allow VORTEX to install its updates', sub: err.message, go: 'Open settings' });
+    } else {
+      phase = 'failed';
+      setBanner({ show: true, title: 'Update failed', sub: err.message, go: 'Try again' });
+    }
+  }
 }
 
 async function checkUpdates(force = false) {
+  if (['downloading', 'installing'].includes(phase)) return;
   if (!force && Date.now() - lastCheck < 30 * 60 * 1000) return;
   lastCheck = Date.now();
-  update = await checkForUpdate();
-  showUpdate();
+  const found = await checkForUpdate();
+  if (!found) return;
+  if (update?.build === found.build && ready) return showReady();
+  update = found;
+  ready = null;
+  startDownload();
 }
 
 document.querySelectorAll('.ub-later').forEach((b) => b.addEventListener('click', () => {
   dismissed = update?.build ?? null;
-  showUpdate();
+  setBanner({ show: false });
 }));
 
 document.querySelectorAll('.ub-go').forEach((b) => b.addEventListener('click', () => {
   if (!update) return;
-  const { version } = update;
-  setBanner({ show: true, title: `Getting VORTEX ${version}`, sub: 'Opening your browser to download it…' });
-  openUpdate(update);
-  // When the browser opens, this app goes to the background. If it is still on screen a few
-  // seconds later, the browser didn't open, so say what to do instead of looking stuck.
-  setTimeout(() => {
-    if (document.visibilityState !== 'visible') return;
-    setBanner({ show: true, title: `Get VORTEX ${version}`, sub: 'Your browser didn\'t open. In Chrome, open github.com/vivek1234-byte/FileUpload_Service/releases and tap vortex.apk.' });
-  }, 5000);
+  if (phase === 'ready' || phase === 'permission') return install();
+  if (phase === 'failed') return ready ? install() : startDownload();
 }));
 
-// Back from the browser: explain the last step.
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && update && !document.querySelector('.update-banner').hidden
-      && document.querySelector('.ub-title').textContent.startsWith('Getting')) {
-    setBanner({ show: true, title: `Install VORTEX ${update.version}`, sub: 'Open the downloaded vortex.apk (from the notification or Downloads) and tap "Update". Your files stay.' });
+onInstallStatus?.(({ state, message }) => {
+  if (state === 'waiting') {
+    setBanner({ show: true, title: `Confirm VORTEX ${update?.version ?? ''}`, sub: 'Tap "Update" in Android\'s window to finish.', later: false });
+  } else if (state === 'failed') {
+    phase = 'failed';
+    setBanner({ show: true, title: 'Update was not installed', sub: message || 'Android stopped the update.', go: 'Try again' });
   }
 });
 
-// Check again whenever the user comes back to the app (at most every 30 minutes).
-plugins().App?.addListener('resume', () => checkUpdates());
+// Back in the app: continue after the permission switch, and look for new releases (at most every 30 minutes).
+plugins().App?.addListener('resume', async () => {
+  if (phase === 'permission' && ready && (await canInstall())) return install();
+  checkUpdates();
+});
+
+// After an update the app starts fresh: say so once.
+async function announceUpdate() {
+  const info = await plugins().App?.getInfo().catch(() => null);
+  if (!info) return;
+  const previous = store.get('vortex-version');
+  if (previous && previous !== info.version) toast(`Updated to VORTEX ${info.version} ✓`);
+  store.set('vortex-version', info.version);
+}
 
 // ------------------------------------------------------------------ start
 async function start() {
@@ -522,6 +572,7 @@ async function start() {
   me = key ? await vault.account(key) : null;
   if (me) showApp();
   else signOut();
+  announceUpdate();
   checkUpdates(true);
 }
 start();

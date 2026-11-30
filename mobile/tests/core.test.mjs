@@ -182,7 +182,7 @@ test('sorting: by date and by size, ties broken by name', () => {
 
 // ------------------------------------------------------------------ app updates
 const asset = (tag, repo = 'vivek1234-byte/FileUpload_Service') => ({
-  name: 'vortex.apk', size: 3_100_000,
+  name: 'vortex.apk', size: 3_100_000, digest: 'sha256:' + 'ab'.repeat(32),
   browser_download_url: `https://github.com/${repo}/releases/download/${tag}/vortex.apk`,
 });
 const release = (tag, extra = {}) => ({ tag_name: tag, assets: [asset(tag)], ...extra });
@@ -229,4 +229,12 @@ test('preview picks the right viewer by extension', () => {
   assert.equal(previewKind('report.docx'), null);   // no built-in viewer
   assert.equal(previewKind('archive.zip'), null);
   assert.equal(previewKind('README'), null);        // no extension
+});
+
+
+test('the update carries the GitHub checksum so the download can be verified', () => {
+  const update = newestRelease([release('app-v1.0.20')], 19);
+  assert.equal(update.sha256, 'ab'.repeat(32));
+  const noDigest = newestRelease([{ tag_name: 'app-v1.0.21', assets: [{ ...asset('app-v1.0.21'), digest: undefined }] }], 19);
+  assert.equal(noDigest.sha256, null);
 });

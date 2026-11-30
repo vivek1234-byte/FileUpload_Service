@@ -22,14 +22,15 @@ delete (with confirm popups), delete account, and a 5 GB limit per account (200 
 | Accounts | Local to the phone; passwords stored as PBKDF2-SHA256 hashes |
 | Works on | Android 7 and newer. Installing needs no Play Store or fees. |
 
-**Updates:** when the app opens it checks this repository's Releases (read-only; no account, nothing about the
-user or their files is sent). If a newer build exists it shows **Update available → Update**, which hands the
-`vortex.apk` download to the phone's browser; opening the download shows Android's "Update" screen. The app itself
-never installs APKs (that would make Play Protect treat it as a "dropper"), and Android only accepts updates signed
-with the same key, so files are kept and a fake file is refused.
+**Updates:** when the app opens it checks this repository's Releases (read-only; nothing about the user or
+their files is sent). A newer build is **downloaded by the app itself** and checked before anything happens:
+GitHub's SHA-256 checksum must match, and the file must be VORTEX, a newer version, and signed with the same
+key (`UpdaterPlugin.java`). Then **Install** hands it to Android's installer; files and accounts stay. The first
+time, Android asks to allow VORTEX to install apps and to confirm the update; after VORTEX has installed itself
+once, Android 12+ can update it without a confirmation tap.
 
 **Play Protect safety:** every build runs `mobile/scripts/check-apk.sh`, which fails the build if the app asks for
-any permission outside a short allowed list (internet, plus storage on Android 10 and older), is debuggable, allows
+any permission outside a short allowed list (internet, installing its own updates, plus storage on Android 10 and older), is debuggable, allows
 cloud backup of users' files, targets an old Android version, or is not release-signed.
 
 **Install:** on the phone open the latest [release](https://github.com/vivek1234-byte/FileUpload_Service/releases/latest),

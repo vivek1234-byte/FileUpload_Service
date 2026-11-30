@@ -10,7 +10,10 @@ fail=0
 problem() { echo "APK CHECK FAILED: $*"; fail=1; }
 
 # 1. Permissions: only these are allowed. Anything new must be added here on purpose.
+# REQUEST_INSTALL_PACKAGES is allowed on purpose: in-app updates (UpdaterPlugin.java) install only
+# VORTEX's own releases, after checking the SHA-256 and that the update is signed with VORTEX's key.
 ALLOWED="android.permission.INTERNET
+android.permission.REQUEST_INSTALL_PACKAGES
 android.permission.READ_EXTERNAL_STORAGE
 android.permission.WRITE_EXTERNAL_STORAGE
 app.vortex.files.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
