@@ -104,6 +104,7 @@ document.querySelectorAll('dialog').forEach((dialog) => {
 plugins().App?.addListener('backButton', () => {
   const open = [...document.querySelectorAll('dialog[open]')].pop();
   if (open) return closeDialog(open);
+  if (selecting) return stopSelecting();
   if ($('search').value) { $('search').value = ''; return render(); }
   plugins().App.exitApp();
 });
@@ -216,6 +217,9 @@ function signOut(message) {
   $('uploads').replaceChildren();
   $('uploads-card').hidden = true;
   $('search').value = '';
+  selecting = false;
+  selected.clear();
+  document.body.classList.remove('selecting');
   setMode('login');
   if (message) showAuthError(message);
 }
@@ -274,10 +278,24 @@ function render() {
     row.type = 'button';
     const main = el('span', 'fmain');
     main.append(el('span', 'fname', f.name), el('span', 'fmeta', [formatBytes(f.size), formatDate(f.modified)].filter(Boolean).join(' · ')));
-    const more = el('span', 'more');
-    more.append(icon('more'));
-    row.append(badge(f.name), main, more);
-    row.addEventListener('click', () => openFileSheet(f));
+    if (selecting) {
+      const check = el('span', 'check');
+      check.append(icon('check'));
+      row.classList.toggle('selected', selected.has(f.name));
+      row.setAttribute('aria-pressed', String(selected.has(f.name)));
+      row.append(check, badge(f.name), main);
+      row.addEventListener('click', () => toggleSelected(f.name));
+    } else {
+      const more = el('span', 'more');
+      more.append(icon('more'));
+      row.append(badge(f.name), main, more);
+      row.addEventListener('click', () => openFileSheet(f));
+    }
+    // Long-press (or right-click) a file to start selecting several.
+    row.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (!selecting) startSelecting(f.name);
+    });
     const li = el('li');
     li.append(row);
     return li;
@@ -287,8 +305,97 @@ function render() {
   $('no-match').hidden = !(files.length > 0 && shown.length === 0);
   $('no-match').textContent = `No files match “${$('search').value.trim()}”.`;
   document.querySelector('.toolbar').hidden = files.length === 0;
+  updateSelectBar();
   renderStorage();
 }
+
+// ------------------------------------------------------------------ selecting several files
+let selecting = false;
+const selected = new Set();
+
+function startSelecting(first) {
+  selecting = true;
+  selected.clear();
+  if (first) selected.add(first);
+  document.body.classList.add('selecting');
+  render();
+}
+
+function stopSelecting() {
+  selecting = false;
+  selected.clear();
+  document.body.classList.remove('selecting');
+  render();
+}
+
+function toggleSelected(name) {
+  if (selected.has(name)) selected.delete(name);
+  else selected.add(name);
+  render();
+}
+
+function visibleNames() {
+  const query = $('search').value.trim().toLowerCase();
+  return files.filter((f) => !query || f.name.toLowerCase().includes(query)).map((f) => f.name);
+}
+
+function updateSelectBar() {
+  // forget files that no longer exist
+  for (const name of [...selected]) if (!files.some((f) => f.name === name)) selected.delete(name);
+  $('select-bar').hidden = !selecting;
+  $('select-btn').classList.toggle('on', selecting);
+  if (!selecting) return;
+  const bytes = files.filter((f) => selected.has(f.name)).reduce((sum, f) => sum + f.size, 0);
+  $('sel-count').textContent = selected.size ? `${selected.size} selected · ${formatBytes(bytes)}` : 'Tap files to select';
+  const all = visibleNames();
+  $('sel-all').textContent = all.length && all.every((n) => selected.has(n)) ? 'Clear' : 'Select all';
+  $('sel-save').disabled = $('sel-delete').disabled = selected.size === 0;
+}
+
+$('select-btn').addEventListener('click', () => (selecting ? stopSelecting() : startSelecting()));
+$('sel-cancel').addEventListener('click', stopSelecting);
+$('sel-all').addEventListener('click', () => {
+  const all = visibleNames();
+  if (all.every((n) => selected.has(n))) all.forEach((n) => selected.delete(n));
+  else all.forEach((n) => selected.add(n));
+  render();
+});
+
+$('sel-delete').addEventListener('click', async () => {
+  const names = [...selected];
+  const bytes = files.filter((f) => selected.has(f.name)).reduce((sum, f) => sum + f.size, 0);
+  const yes = await confirmDialog({
+    title: `Delete ${names.length} file${names.length === 1 ? '' : 's'}?`,
+    text: `${formatBytes(bytes)} will be removed for good.`,
+    ok: 'Delete',
+    danger: true,
+  });
+  if (!yes) return;
+  let done = 0;
+  for (const name of names) {
+    try { await vault.remove(me.key, name); done++; } catch { /* already gone */ }
+  }
+  toast(`Deleted ${done} file${done === 1 ? '' : 's'}`);
+  selected.clear();
+  await refresh();
+  stopSelecting();
+});
+
+$('sel-save').addEventListener('click', async () => {
+  const names = [...selected];
+  let done = 0;
+  for (const name of names) {
+    toast(`Saving ${done + 1} of ${names.length}…`);
+    try {
+      const file = await vault.get(me.key, name);
+      if (file) { await exportFile(file, name); done++; }
+    } catch (err) {
+      toast(`${name}: ${err.message}`, true);
+    }
+  }
+  toast(`Saved ${done} file${done === 1 ? '' : 's'} to ${isPhoneApp() ? 'Documents/VORTEX' : 'your Downloads folder'}`);
+  stopSelecting();
+});
 
 // ------------------------------------------------------------------ one file: save a copy / delete
 function openFileSheet(f) {
@@ -323,6 +430,36 @@ $('viewer').addEventListener('close', () => closePreview($('viewer-body')));
 $('viewer-save').addEventListener('click', () => {
   closeDialog($('viewer'));
   $('fs-save').click();
+});
+
+$('fs-rename').addEventListener('click', () => {
+  const f = current;
+  closeDialog($('file-sheet'));
+  const input = $('rename-input');
+  input.value = f.name;
+  $('rename-error').hidden = true;
+  openDialog($('rename-dialog'));
+  input.focus();
+  const dot = f.name.lastIndexOf('.');
+  input.setSelectionRange(0, dot > 0 ? dot : f.name.length);  // select the name, keep the extension
+});
+$('rename-cancel').addEventListener('click', () => closeDialog($('rename-dialog')));
+$('rename-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = current;
+  const button = $('rename-save');
+  button.disabled = true;
+  try {
+    const name = await vault.rename(me.key, f.name, $('rename-input').value);
+    closeDialog($('rename-dialog'));
+    if (name !== f.name) toast(`Renamed to ${name}`);
+    refresh();
+  } catch (err) {
+    $('rename-error').textContent = err.message;
+    $('rename-error').hidden = false;
+  } finally {
+    button.disabled = false;
+  }
 });
 
 $('fs-save').addEventListener('click', async () => {

@@ -93,6 +93,19 @@ export const opfsBackend = {
     }
   },
 
+  // Same folder rename. Uses OPFS move() when available, otherwise copies and deletes the old file.
+  async rename(from, to) {
+    const handle = await fileHandle(from, false);
+    if (!handle) throw new Error('File not found');
+    if (typeof handle.move === 'function') {
+      await handle.move(to.at(-1));
+      return;
+    }
+    const file = await handle.getFile();
+    await this.writeFile(to, file);
+    await this.remove(from);
+  },
+
   async removeDir(path) {
     const parent = await dirAt(path.slice(0, -1), false);
     if (!parent) return;

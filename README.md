@@ -42,7 +42,7 @@ Installing a newer release over the old one keeps your files.
 ```
 git push ──► GitHub ──(poll every minute)──► Jenkins
                                                │ Checkout
-                                               │ Test        docker build --target test mobile   (23 tests)
+                                               │ Test        docker build --target test mobile   (27 tests)
                                                │ Build APK   docker build --target apk ...       (signed .apk)
                                                ▼ Release     GitHub Releases: app-v1.0.<build>/vortex.apk
 ```

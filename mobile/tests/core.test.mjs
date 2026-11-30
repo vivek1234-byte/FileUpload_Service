@@ -238,3 +238,38 @@ test('the update carries the GitHub checksum so the download can be verified', (
   const noDigest = newestRelease([{ tag_name: 'app-v1.0.21', assets: [{ ...asset('app-v1.0.21'), digest: undefined }] }], 19);
   assert.equal(noDigest.sha256, null);
 });
+
+
+// ------------------------------------------------------------------ rename
+test('rename keeps the content and date, and cleans the new name', async () => {
+  const { vault } = newVault();
+  const { key } = await vault.register('alice', 'secret123');
+  await vault.save(key, new File(['hello'], 'old.txt'));
+  const before = (await vault.list(key))[0];
+  assert.equal(await vault.rename(key, 'old.txt', 'My notes.txt'), 'My_notes.txt');
+  const after = await vault.list(key);
+  assert.deepEqual(after.map((f) => f.name), ['My_notes.txt']);
+  assert.equal(after[0].modified, before.modified);
+  assert.equal(await (await vault.get(key, 'My_notes.txt')).text(), 'hello');
+});
+
+test('rename never overwrites, refuses bad names and missing files', async () => {
+  const { vault } = newVault();
+  const { key } = await vault.register('alice', 'secret123');
+  await vault.save(key, new File(['1'], 'a.txt'));
+  await vault.save(key, new File(['2'], 'b.txt'));
+  await assert.rejects(vault.rename(key, 'a.txt', 'B.TXT'), /already exists/);
+  await assert.rejects(vault.rename(key, 'a.txt', '...'), /not allowed/);
+  await assert.rejects(vault.rename(key, 'nope.txt', 'c.txt'), /not found/);
+  assert.equal(await vault.rename(key, 'a.txt', 'a.txt'), 'a.txt');   // same name: nothing to do
+  assert.deepEqual((await vault.list(key)).map((f) => f.name), ['a.txt', 'b.txt']);
+});
+
+test('rename only touches the signed-in user', async () => {
+  const { vault } = newVault();
+  const alice = (await vault.register('alice', 'secret123')).key;
+  const bob = (await vault.register('bob', 'secret123')).key;
+  await vault.save(bob, new File(['x'], 'shared.txt'));
+  await assert.rejects(vault.rename(alice, 'shared.txt', 'mine.txt'), /not found/);
+  assert.deepEqual((await vault.list(bob)).map((f) => f.name), ['shared.txt']);
+});

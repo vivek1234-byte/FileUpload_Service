@@ -136,6 +136,7 @@ export async function checkPassword(password, stored) {
 //   readText(path) -> string | null      writeText(path, text)
 //   list(dirPath) -> [{name, size}]      writeFile(path, file, onProgress) -> size
 //   getFile(path) -> File | null         remove(path) -> bool      removeDir(path)
+//   rename(fromPath, toPath)
 // Paths are arrays of folder/file names.
 const USERS = ['users.json'];
 const userDir = (key) => ['files', key];
@@ -249,6 +250,21 @@ export class Vault {
   async get(key, name) {
     const clean = cleanFilename(name);
     return clean ? this.backend.getFile([...userDir(key), clean]) : null;
+  }
+
+  // Renames a file. The new name is cleaned the same way as uploads; an existing file is never overwritten.
+  async rename(key, from, to) {
+    const source = cleanFilename(from);
+    const target = cleanFilename(to);
+    if (!target) throw new Error('That name is not allowed');
+    const files = await this.list(key);
+    if (!source || !files.some((f) => f.name === source)) throw new Error('File not found');
+    if (target === source) return source;
+    if (files.some((f) => f.name.toLowerCase() === target.toLowerCase() && f.name !== source)) {
+      throw new Error(`A file called ${target} already exists`);
+    }
+    await this.backend.rename([...userDir(key), source], [...userDir(key), target]);
+    return target;
   }
 
   async remove(key, name) {

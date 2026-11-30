@@ -190,6 +190,25 @@ main { max-width: 640px; margin: 0 auto; padding: 14px 16px calc(110px + var(--b
 .footnote svg { width: 15px; height: 15px; margin-top: 2px; }
 .footnote b { color: var(--text); font-weight: 600; }
 
+/* selecting several files */
+.tool-btn { width: 44px; height: 44px; border-radius: 12px; background: var(--surface-2); flex: none; }
+.tool-btn.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.file-row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.check { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--line);
+         color: transparent; transition: background 0.15s, border-color 0.15s; }
+.check svg { width: 18px; height: 18px; }
+.file-row.selected { background: var(--accent-soft); }
+.file-row.selected .check { background: var(--accent); border-color: var(--accent); color: #fff; }
+.select-bar { position: fixed; left: 12px; right: 12px; bottom: calc(14px + var(--bottom)); z-index: 25; display: flex; align-items: center; gap: 8px;
+              max-width: 616px; margin: 0 auto; padding: 8px 8px 8px 6px; border-radius: 18px; background: var(--surface);
+              border: 1px solid var(--line); box-shadow: var(--shadow-lg); animation: rise 0.2s ease-out; }
+.sel-count { flex: 1; font-weight: 700; }
+.select-bar .btn { min-height: 40px; padding: 0 12px; font-size: 0.85rem; border-radius: 12px; }
+.select-bar .icon-btn { width: 42px; height: 42px; border-radius: 12px; }
+.select-bar button:disabled { opacity: 0.45; }
+.danger-icon { color: var(--danger); }
+body.selecting .fab { display: none; }
+
 /* floating add button */
 .fab { position: fixed; right: 18px; bottom: calc(20px + var(--bottom)); z-index: 20; display: inline-flex; align-items: center; gap: 8px;
        height: 56px; padding: 0 22px 0 18px; border: none; border-radius: 18px; color: #fff; font-weight: 700; font-size: 1rem;

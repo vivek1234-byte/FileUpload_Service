@@ -34,6 +34,14 @@ export function memoryBackend() {
     async remove(path) {
       return files.delete(key(path));
     },
+    async rename(from, to) {
+      const data = files.get(key(from));
+      if (!data) throw new Error('File not found');
+      files.set(key(to), data);
+      times.set(key(to), times.get(key(from)));
+      files.delete(key(from));
+      times.delete(key(from));
+    },
     async removeDir(path) {
       const prefix = key(path) + '/';
       for (const k of [...files.keys()]) if (k.startsWith(prefix)) files.delete(k);
