@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Folders the app may share with other apps through its FileProvider.
+     Only the app's own Pictures folder, which Capacitor uses when a photo is taken from the file picker.
+     (Capacitor's default also shared the whole of shared storage; VORTEX doesn't need that.) -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <external-path name="my_images" path="." />
-    <cache-path name="my_cache_images" path="." />
+    <external-files-path name="captures" path="Pictures/" />
 </paths>

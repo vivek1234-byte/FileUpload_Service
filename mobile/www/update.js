@@ -1,4 +1,10 @@
-// In-app updates: ask GitHub Releases if a newer VORTEX exists, download it, hand it to Android's installer.
+// In-app updates: ask GitHub Releases if a newer VORTEX exists, then hand the download to the phone's browser.
+//
+// The app deliberately does NOT download or install APKs itself: an app holding the
+// REQUEST_INSTALL_PACKAGES permission that installs downloaded APKs looks like a "dropper" to
+// Google Play Protect and gets flagged as harmful. The browser downloads the file and Android's
+// own installer shows "Update"; Android only accepts it if it is signed with the same key.
+//
 // Only release information is read from GitHub (no account, nothing about the user or their files is sent).
 import { REPO, newestRelease } from './core.js';
 import { isPhoneApp } from './export.js';
@@ -21,29 +27,8 @@ export async function checkForUpdate() {
   }
 }
 
-export class NeedsPermission extends Error {}
-
-// Downloads the update into the app's cache, then opens Android's "Update this app?" screen.
-export async function installUpdate(update, onProgress) {
-  const { Filesystem, Updater } = plugins();
-  if (!(await Updater.canInstall()).allowed) {
-    await Updater.openInstallSettings();
-    throw new NeedsPermission('Turn on "Allow from this source" for VORTEX, then come back and tap Update again.');
-  }
-  const listener = await Filesystem.addListener('progress', (p) => {
-    const total = p.contentLength > 0 ? p.contentLength : update.size;
-    if (total) onProgress?.(Math.min(p.bytes / total, 1));
-  });
-  try {
-    const { path } = await Filesystem.downloadFile({
-      url: update.url,
-      path: 'vortex-update.apk',
-      directory: 'CACHE',
-      progress: true,
-    });
-    onProgress?.(1);
-    await Updater.install({ path });
-  } finally {
-    listener.remove();
-  }
+// Opens the update's download in the phone's browser. Capacitor sends any link to another site
+// to the system browser, so the app itself stays where it is.
+export function openUpdate(update) {
+  window.location.href = update.url;
 }

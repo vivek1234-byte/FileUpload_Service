@@ -43,6 +43,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl unzip && r
 
 WORKDIR /app
 COPY --from=synced /app /app
+COPY scripts/check-apk.sh /usr/local/bin/check-apk
 ARG VERSION_CODE=1
 # The signing key and its password come in as build secrets: they are never saved in the image.
 RUN --mount=type=cache,target=/root/.gradle \
@@ -50,7 +51,8 @@ RUN --mount=type=cache,target=/root/.gradle \
     --mount=type=secret,id=keystore_password,env=VORTEX_KEYSTORE_PASSWORD,required=true \
     cd android \
  && VERSION_CODE="$VERSION_CODE" VORTEX_KEYSTORE=/run/secrets/keystore ./gradlew --no-daemon -q assembleRelease \
- && cp app/build/outputs/apk/release/app-release.apk /vortex.apk
+ && cp app/build/outputs/apk/release/app-release.apk /vortex.apk \
+ && check-apk /vortex.apk   # refuses risky permissions/settings (see scripts/check-apk.sh)
 
 # ---- only the .apk, for `docker build --output`
 FROM scratch AS apk

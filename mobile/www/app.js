@@ -2,7 +2,7 @@
 import { Vault, formatBytes, NAME_RE, QUOTA_BYTES, MAX_FILE_BYTES, SORTS, sortFiles } from './core.js';
 import { opfsBackend, phoneSpace } from './storage-opfs.js';
 import { exportFile, isPhoneApp } from './export.js';
-import { checkForUpdate, installUpdate, NeedsPermission } from './update.js';
+import { checkForUpdate, openUpdate } from './update.js';
 
 const $ = (id) => document.getElementById(id);
 const plugins = () => window.Capacitor?.Plugins ?? {};
@@ -334,6 +334,9 @@ $('account-btn').addEventListener('click', () => {
   $('as-name').textContent = me.display;
   $('as-meta').textContent = `${files.length} file${files.length === 1 ? '' : 's'} · ${formatBytes(usedBytes())} used`;
   applyTheme();
+  plugins().App?.getInfo()
+    .then(({ version, build }) => { $('as-version').textContent = `VORTEX ${version} (build ${build})`; })
+    .catch(() => {});
   openDialog($('account-sheet'));
 });
 $('as-logout').addEventListener('click', () => signOut());
@@ -427,18 +430,14 @@ addEventListener('drop', (e) => {
 // ------------------------------------------------------------------ in-app updates
 let update = null;        // newer release found on GitHub
 let lastCheck = 0;
-let updating = false;
 let dismissed = null;     // build the user said "Later" to (until the app is reopened)
 
-function setBanner({ show, title, sub, progress = null, busy = false }) {
+function setBanner({ show, title, sub }) {
   document.querySelectorAll('.update-banner').forEach((b) => {
     b.hidden = !show;
     if (!show) return;
     b.querySelector('.ub-title').textContent = title;
     b.querySelector('.ub-sub').textContent = sub;
-    b.querySelector('.ub-bar').hidden = progress === null;
-    if (progress !== null) b.querySelector('.ub-bar i').style.width = `${Math.round(progress * 100)}%`;
-    b.querySelectorAll('button').forEach((button) => { button.disabled = busy; });
   });
 }
 
@@ -448,7 +447,7 @@ function showUpdate() {
 }
 
 async function checkUpdates(force = false) {
-  if (updating || (!force && Date.now() - lastCheck < 30 * 60 * 1000)) return;
+  if (!force && Date.now() - lastCheck < 30 * 60 * 1000) return;
   lastCheck = Date.now();
   update = await checkForUpdate();
   showUpdate();
@@ -459,24 +458,14 @@ document.querySelectorAll('.ub-later').forEach((b) => b.addEventListener('click'
   showUpdate();
 }));
 
-document.querySelectorAll('.ub-go').forEach((b) => b.addEventListener('click', async () => {
-  if (!update || updating) return;
-  updating = true;
-  const label = `VORTEX ${update.version}`;
-  setBanner({ show: true, title: `Downloading ${label}…`, sub: 'Your files are not affected.', progress: 0, busy: true });
-  try {
-    await installUpdate(update, (p) => setBanner({ show: true, title: `Downloading ${label}…`, sub: `${Math.round(p * 100)}% of ${formatBytes(update.size)}`, progress: p, busy: true }));
-    setBanner({ show: true, title: `Install ${label}`, sub: 'Tap "Update" in Android\'s window to finish. Your files stay.' });
-  } catch (err) {
-    if (err instanceof NeedsPermission) {
-      setBanner({ show: true, title: 'One-time permission', sub: err.message });
-    } else {
-      showUpdate();
-      toast(`Update failed: ${err.message}`, true);
-    }
-  } finally {
-    updating = false;
-  }
+document.querySelectorAll('.ub-go').forEach((b) => b.addEventListener('click', () => {
+  if (!update) return;
+  openUpdate(update);
+  setBanner({
+    show: true,
+    title: `Downloading VORTEX ${update.version}`,
+    sub: 'Your browser is downloading it. Open the download and tap "Update". Your files stay.',
+  });
 }));
 
 // Check again whenever the user comes back to the app (at most every 30 minutes).
