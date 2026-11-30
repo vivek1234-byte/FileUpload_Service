@@ -30,6 +30,33 @@ export function cleanFilename(name) {
   return clean || null;
 }
 
+// ------------------------------------------------------------------ sorting
+export const SORTS = {
+  'name-asc': 'Name (A–Z)',
+  'name-desc': 'Name (Z–A)',
+  newest: 'Newest first',
+  oldest: 'Oldest first',
+  largest: 'Largest first',
+  smallest: 'Smallest first',
+};
+
+// Natural, case-insensitive name order: "photo2" comes before "photo10", "Apple" next to "apple".
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
+
+export function sortFiles(files, mode = 'name-asc') {
+  const list = [...files];
+  const tie = (a, b) => byName(a.name, b.name);
+  const orders = {
+    'name-asc': tie,
+    'name-desc': (a, b) => -tie(a, b),
+    newest: (a, b) => (b.modified ?? 0) - (a.modified ?? 0) || tie(a, b),
+    oldest: (a, b) => (a.modified ?? 0) - (b.modified ?? 0) || tie(a, b),
+    largest: (a, b) => b.size - a.size || tie(a, b),
+    smallest: (a, b) => a.size - b.size || tie(a, b),
+  };
+  return list.sort(orders[mode] ?? tie);
+}
+
 export function validateRegistration(username, password) {
   if (!NAME_RE.test(username)) return 'Username must be 3–20 letters, numbers, _ or -.';
   if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) return `Password must be ${MIN_PASSWORD}–${MAX_PASSWORD} characters.`;
@@ -142,8 +169,7 @@ export class Vault {
 
   // ---------------- files
   async list(key) {
-    const files = await this.backend.list(userDir(key));
-    return files.sort((a, b) => a.name.localeCompare(b.name));
+    return sortFiles(await this.backend.list(userDir(key)));  // [{name, size, modified}]
   }
 
   async used(key) {

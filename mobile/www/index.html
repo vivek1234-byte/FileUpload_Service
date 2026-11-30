@@ -6,103 +6,183 @@
   <meta name="color-scheme" content="light dark">
   <title>VORTEX</title>
   <link rel="stylesheet" href="style.css">
+  <!-- Apply the saved theme before anything is drawn, so the app never flashes the wrong colours. -->
+  <script>try { const t = localStorage.getItem('vortex-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}</script>
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand"><span class="logo" aria-hidden="true">▲</span> VORTEX</div>
-    <div id="user-box" class="user" hidden>
-      <span id="user-name"></span>
-      <button type="button" id="logout" class="link">Sign out</button>
-    </div>
-  </header>
+  <!-- Icons, drawn once and reused with <use href="#i-…"> -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="brand-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38b6ff"/><stop offset="1" stop-color="#6d5dfc"/></linearGradient>
+    </defs>
+    <symbol id="i-logo" viewBox="0 0 24 24"><path d="M12 3.5 21 19.5H3z" fill="currentColor"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></g></symbol>
+    <symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="12" cy="5.5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/></g></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.5A1.5 1.5 0 0 0 8.5 21h7a1.5 1.5 0 0 0 1.5-1.5L18 7M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" fill="none"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></g></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3 3.9M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7c1.7 0 3.2-.5 4.5-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" fill="none"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></g></symbol>
+    <symbol id="i-files" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"><path d="M18 10h20l10 10v30a4 4 0 0 1-4 4H18a4 4 0 0 1-4-4V14a4 4 0 0 1 4-4z"/><path d="M38 10v10h10"/><path d="M22 32h18M22 40h12" stroke-linecap="round"/></g></symbol>
+  </svg>
 
-  <main>
-    <!-- Signed out -->
-    <section id="auth" class="card auth" hidden>
-      <h1>Your files, on your phone</h1>
-      <p class="muted">Sign in, or create an account. Each account on this phone has its own private files.</p>
-      <div class="tabs" role="tablist">
-        <button type="button" id="tab-login" class="tab active" role="tab" aria-selected="true">Sign in</button>
-        <button type="button" id="tab-register" class="tab" role="tab" aria-selected="false">Create account</button>
+  <!-- ===================== signed out ===================== -->
+  <div id="auth-screen" class="auth-screen" hidden>
+    <button type="button" class="icon-btn theme-btn floating" aria-label="Switch between light and dark"><svg><use href="#i-moon"/></svg></button>
+    <div class="auth-card">
+      <div class="brand-mark big" aria-hidden="true"><svg><use href="#i-logo"/></svg></div>
+      <h1>VORTEX</h1>
+      <p class="muted">Your private file vault, right on this phone.</p>
+
+      <div class="segmented" role="tablist">
+        <button type="button" id="tab-login" class="seg active" role="tab" aria-selected="true">Sign in</button>
+        <button type="button" id="tab-register" class="seg" role="tab" aria-selected="false">Create account</button>
       </div>
+
       <form id="auth-form" onsubmit="return false" novalidate>
-        <label for="username">Username</label>
-        <input id="username" autocomplete="username" maxlength="20" spellcheck="false" autocapitalize="off">
-        <label for="password">Password</label>
-        <input id="password" type="password" autocomplete="current-password" maxlength="200">
+        <label class="field" for="username">Username</label>
+        <input id="username" autocomplete="username" maxlength="20" spellcheck="false" autocapitalize="off" placeholder="e.g. vivek_01">
+        <label class="field" for="password">Password</label>
+        <div class="password">
+          <input id="password" type="password" autocomplete="current-password" maxlength="200" placeholder="At least 6 characters">
+          <button type="button" id="pw-toggle" class="icon-btn ghost" aria-label="Show password"><svg><use href="#i-eye"/></svg></button>
+        </div>
         <p id="auth-error" class="error" role="alert" hidden></p>
-        <button type="submit" id="auth-submit" class="primary wide" disabled>Sign in</button>
+        <button type="submit" id="auth-submit" class="btn primary block" disabled>Sign in</button>
         <p id="auth-hint" class="hint"></p>
       </form>
-    </section>
+    </div>
+    <p class="auth-foot"><svg><use href="#i-lock"/></svg> Everything stays on this phone. Nothing is uploaded.</p>
+  </div>
 
-    <!-- Signed in -->
-    <section id="app" hidden>
-      <div class="card">
-        <div class="row">
-          <h2>Storage</h2>
-          <span id="usage-text" class="muted"></span>
+  <!-- ===================== signed in ===================== -->
+  <div id="app-screen" hidden>
+    <header class="appbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><svg><use href="#i-logo"/></svg></span>
+        <div>
+          <div class="brand-name">VORTEX</div>
+          <div class="brand-sub" id="hello"></div>
+        </div>
+      </div>
+      <div class="appbar-actions">
+        <button type="button" class="icon-btn theme-btn" aria-label="Switch between light and dark"><svg><use href="#i-moon"/></svg></button>
+        <button type="button" id="account-btn" class="avatar" aria-label="Account and settings"></button>
+      </div>
+    </header>
+
+    <main>
+      <section class="storage-card" aria-label="Storage">
+        <div class="storage-top">
+          <div>
+            <div class="eyebrow">Storage used</div>
+            <div class="used"><span id="used">0 B</span> <span class="of" id="of">of 5 GB</span></div>
+          </div>
+          <span id="used-pct" class="pct">0%</span>
         </div>
         <div class="meter" aria-hidden="true"><i id="usage-bar"></i></div>
-        <p id="phone-space" class="muted small"></p>
-      </div>
+        <div class="storage-foot">
+          <span id="file-count">No files</span>
+          <span id="phone-space"></span>
+        </div>
+      </section>
 
-      <div id="drop" class="card drop">
-        <label class="button primary">
-          Add files
-          <input type="file" id="file-input" multiple hidden>
-        </label>
-        <p id="limits" class="muted small">Up to 200 MB per file · 5 GB in total</p>
+      <section id="uploads-card" class="card uploads-card" hidden>
         <ul id="uploads" class="uploads"></ul>
-      </div>
+      </section>
 
-      <div class="card">
-        <div class="row">
-          <h2>Your files</h2>
-          <span id="count" class="muted"></span>
+      <section class="card files-card">
+        <div class="toolbar">
+          <label class="search">
+            <svg><use href="#i-search"/></svg>
+            <input id="search" type="search" placeholder="Search files" autocomplete="off" spellcheck="false" aria-label="Search your files">
+          </label>
+          <label class="sort" title="Sort files">
+            <svg><use href="#i-sort"/></svg>
+            <select id="sort" aria-label="Sort files"></select>
+          </label>
         </div>
-        <p id="empty" class="muted">No files yet. Tap <b>Add files</b> above.</p>
-        <ul id="files" class="files" hidden></ul>
-      </div>
-
-      <div class="card note">
-        <b>Where your files are:</b> inside this app, on this phone. Nothing is uploaded anywhere.
-        <b>Save to phone</b> puts a copy in <code>Documents/VORTEX</code>.
-        Uninstalling the app deletes the files kept inside it.
-      </div>
-
-      <div class="card account">
-        <div>
-          <h2>Account</h2>
-          <p class="muted small">Deleting your account removes all your files for good.</p>
+        <ul id="files" class="file-list"></ul>
+        <div id="empty" class="empty" hidden>
+          <svg class="empty-art"><use href="#i-files"/></svg>
+          <h3>No files yet</h3>
+          <p class="muted">Add photos, documents or anything else. They're kept privately inside this app.</p>
+          <button type="button" id="empty-add" class="btn primary"><svg><use href="#i-plus"/></svg> Add files</button>
         </div>
-        <button type="button" id="delete-account" class="secondary danger-outline">Delete account</button>
-      </div>
-    </section>
-  </main>
+        <p id="no-match" class="no-match muted" hidden></p>
+      </section>
 
-  <dialog id="confirm">
+      <p class="footnote"><svg><use href="#i-lock"/></svg> <span>Files stay inside this app on your phone. Uninstalling the app deletes them — use <b>Save to phone</b> to keep a copy in <b>Documents/VORTEX</b>.</span></p>
+    </main>
+
+    <button type="button" id="fab" class="fab" aria-label="Add files"><svg><use href="#i-plus"/></svg><span>Add</span></button>
+    <input type="file" id="file-input" multiple hidden>
+  </div>
+
+  <!-- ===================== sheets and dialogs ===================== -->
+  <dialog id="file-sheet" class="sheet">
+    <div class="grabber"></div>
+    <div class="sheet-head">
+      <span id="fs-badge" class="badge"></span>
+      <div class="sheet-title">
+        <div id="fs-name" class="fs-name"></div>
+        <div id="fs-meta" class="muted small"></div>
+      </div>
+    </div>
+    <button type="button" id="fs-save" class="sheet-item"><svg><use href="#i-save"/></svg><span><b>Save to phone</b><small>Copy to Documents/VORTEX</small></span></button>
+    <button type="button" id="fs-delete" class="sheet-item danger"><svg><use href="#i-trash"/></svg><span><b>Delete</b><small>Remove from VORTEX</small></span></button>
+    <button type="button" class="btn secondary block sheet-cancel" data-close>Cancel</button>
+  </dialog>
+
+  <dialog id="account-sheet" class="sheet">
+    <div class="grabber"></div>
+    <div class="sheet-head">
+      <span id="as-avatar" class="avatar big"></span>
+      <div class="sheet-title">
+        <div id="as-name" class="fs-name"></div>
+        <div id="as-meta" class="muted small"></div>
+      </div>
+    </div>
+    <div class="setting">
+      <span>Appearance</span>
+      <div class="segmented small" id="theme-choice" role="radiogroup" aria-label="Appearance">
+        <button type="button" class="seg" data-theme-choice="system" role="radio">System</button>
+        <button type="button" class="seg" data-theme-choice="light" role="radio">Light</button>
+        <button type="button" class="seg" data-theme-choice="dark" role="radio">Dark</button>
+      </div>
+    </div>
+    <button type="button" id="as-logout" class="sheet-item"><svg><use href="#i-logout"/></svg><span><b>Sign out</b><small>Your files stay on this phone</small></span></button>
+    <button type="button" id="as-delete" class="sheet-item danger"><svg><use href="#i-trash"/></svg><span><b>Delete account</b><small>Removes the account and all its files</small></span></button>
+    <button type="button" class="btn secondary block sheet-cancel" data-close>Close</button>
+  </dialog>
+
+  <dialog id="confirm" class="dialog">
     <form method="dialog">
       <h3 id="confirm-title"></h3>
-      <p id="confirm-text"></p>
+      <p id="confirm-text" class="muted"></p>
       <div class="dialog-actions">
-        <button value="cancel" id="confirm-cancel" class="secondary">Cancel</button>
-        <button value="ok" id="confirm-ok" class="primary">OK</button>
+        <button value="cancel" id="confirm-cancel" class="btn secondary">Cancel</button>
+        <button value="ok" id="confirm-ok" class="btn primary">OK</button>
       </div>
     </form>
   </dialog>
 
-  <dialog id="delete-dialog">
+  <dialog id="delete-dialog" class="dialog">
     <form id="delete-form" onsubmit="return false" novalidate>
       <h3>Delete your account?</h3>
       <p class="muted">This deletes <b id="delete-summary"></b> and your account from this phone. It can't be undone.</p>
-      <label for="delete-password">Type your password to confirm</label>
+      <label class="field" for="delete-password">Type your password to confirm</label>
       <input id="delete-password" type="password" autocomplete="current-password" maxlength="200">
       <p id="delete-error" class="error" role="alert" hidden></p>
       <div class="dialog-actions">
-        <button type="button" id="delete-cancel" class="secondary">Cancel</button>
-        <button type="submit" id="delete-confirm" class="danger">Delete account</button>
+        <button type="button" id="delete-cancel" class="btn secondary">Cancel</button>
+        <button type="submit" id="delete-confirm" class="btn danger">Delete account</button>
       </div>
     </form>
   </dialog>

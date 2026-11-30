@@ -1,27 +1,36 @@
-// VORTEX phone app: the same screens as the website, but every file and account lives on this phone.
-import { Vault, formatBytes, NAME_RE, QUOTA_BYTES, MAX_FILE_BYTES } from './core.js';
+// VORTEX phone app: every file and account lives on this phone.
+import { Vault, formatBytes, NAME_RE, QUOTA_BYTES, MAX_FILE_BYTES, SORTS, sortFiles } from './core.js';
 import { opfsBackend, phoneSpace } from './storage-opfs.js';
 import { exportFile, isPhoneApp } from './export.js';
 
 const $ = (id) => document.getElementById(id);
-const SESSION_KEY = 'vortex-session';
+const plugins = () => window.Capacitor?.Plugins ?? {};
 const vault = new Vault(opfsBackend);
 
 let me = null;        // { key, display } of the signed-in user
-let files = [];
+let files = [];       // [{ name, size, modified }]
 let mode = 'login';   // or 'register'
+let current = null;   // file shown in the file sheet
 
-// ------------------------------------------------------------------ helpers
-function readSession() { try { return localStorage.getItem(SESSION_KEY); } catch { return null; } }
-function writeSession(key) {
-  try { key ? localStorage.setItem(SESSION_KEY, key) : localStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
-}
+// ------------------------------------------------------------------ small helpers
+const store = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch { /* private mode */ } },
+};
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#i-${name}`);
+  svg.append(use);
+  return svg;
 }
 
 let toastTimer;
@@ -31,25 +40,119 @@ function toast(message, bad = false) {
   t.className = bad ? 'toast bad' : 'toast';
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 4500);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 3500);
 }
 
-// Asks before anything is saved out or deleted. Resolves true only on the OK button.
+const dateFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+const dateYearFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const timeFmt = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+function formatDate(ms) {
+  if (!ms) return '';
+  const d = new Date(ms);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return `Today ${timeFmt.format(d)}`;
+  return (d.getFullYear() === now.getFullYear() ? dateFmt : dateYearFmt).format(d);
+}
+
+// File type badge: a short label and a colour group from the extension.
+const TYPES = {
+  image: 'jpg jpeg png gif webp heic heif bmp svg avif',
+  video: 'mp4 mov mkv webm avi 3gp m4v',
+  audio: 'mp3 m4a wav ogg flac aac opus',
+  pdf: 'pdf',
+  doc: 'doc docx odt rtf pages',
+  sheet: 'xls xlsx ods csv numbers',
+  slide: 'ppt pptx odp key',
+  archive: 'zip rar 7z tar gz bz2 xz',
+  code: 'js ts py java c cpp h html css json xml yml yaml sh kt go rs',
+  text: 'txt md log',
+  app: 'apk',
+};
+const EXT_TYPE = Object.fromEntries(Object.entries(TYPES).flatMap(([type, exts]) => exts.split(' ').map((e) => [e, type])));
+function fileType(name) {
+  const dot = name.lastIndexOf('.');
+  const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+  return { label: (ext || 'file').slice(0, 4), type: EXT_TYPE[ext] ?? 'other' };
+}
+function badge(name, element = el('span')) {
+  const { label, type } = fileType(name);
+  element.className = `badge t-${type}`;
+  element.textContent = label;
+  return element;
+}
+
+// ------------------------------------------------------------------ sheets, dialogs and the Back button
+function openDialog(dialog) {
+  if (!dialog.open) dialog.showModal();
+}
+function closeDialog(dialog, value = 'cancel') {
+  if (dialog.open) dialog.close(value);
+}
+// Tapping the dark area outside a sheet or dialog closes it.
+document.querySelectorAll('dialog').forEach((dialog) => {
+  dialog.addEventListener('click', (e) => {
+    const r = dialog.getBoundingClientRect();
+    const outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    if (e.target === dialog && outside) closeDialog(dialog);
+  });
+  dialog.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeDialog(dialog)));
+});
+
+// Android Back button: close the top popup first, then clear the search, then leave the app.
+plugins().App?.addListener('backButton', () => {
+  const open = [...document.querySelectorAll('dialog[open]')].pop();
+  if (open) return closeDialog(open);
+  if ($('search').value) { $('search').value = ''; return render(); }
+  plugins().App.exitApp();
+});
+
+// Asks before something destructive. Resolves true only on the OK button.
 function confirmDialog({ title, text, ok, danger = false }) {
   const dialog = $('confirm');
   $('confirm-title').textContent = title;
   $('confirm-text').textContent = text;
   const okButton = $('confirm-ok');
   okButton.textContent = ok;
-  okButton.className = danger ? 'danger' : 'primary';
+  okButton.className = danger ? 'btn danger' : 'btn primary';
   dialog.returnValue = '';
   return new Promise((resolve) => {
     dialog.addEventListener('close', () => resolve(dialog.returnValue === 'ok'), { once: true });
-    dialog.showModal();
+    openDialog(dialog);
     (danger ? $('confirm-cancel') : okButton).focus(); // deleting defaults to Cancel
   });
 }
-$('confirm').addEventListener('click', (e) => { if (e.target === $('confirm')) $('confirm').close('cancel'); });
+
+// ------------------------------------------------------------------ light / dark / system
+const THEME_KEY = 'vortex-theme';
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+const themeChoice = () => store.get(THEME_KEY) || 'system';
+const isDark = () => (themeChoice() === 'system' ? systemDark.matches : themeChoice() === 'dark');
+
+function applyTheme() {
+  const choice = themeChoice();
+  if (choice === 'system') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = choice;
+  const dark = isDark();
+  // The header button shows what tapping it switches to.
+  document.querySelectorAll('.theme-btn').forEach((b) => {
+    b.replaceChildren(icon(dark ? 'sun' : 'moon'));
+    b.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+  });
+  document.querySelectorAll('[data-theme-choice]').forEach((b) => {
+    const on = b.dataset.themeChoice === choice;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-checked', String(on));
+  });
+  // Status bar icons: light icons on the dark theme, dark icons on the light theme.
+  plugins().SystemBars?.setStyle({ style: dark ? 'DARK' : 'LIGHT' }).catch(() => {});
+}
+function setTheme(choice) {
+  store.set(THEME_KEY, choice === 'system' ? null : choice);
+  applyTheme();
+}
+document.querySelectorAll('.theme-btn').forEach((b) => b.addEventListener('click', () => setTheme(isDark() ? 'light' : 'dark')));
+document.querySelectorAll('[data-theme-choice]').forEach((b) => b.addEventListener('click', () => setTheme(b.dataset.themeChoice)));
+systemDark.addEventListener('change', applyTheme);
 
 // ------------------------------------------------------------------ sign in / sign out
 function setMode(next) {
@@ -67,6 +170,13 @@ function setMode(next) {
 $('tab-login').addEventListener('click', () => setMode('login'));
 $('tab-register').addEventListener('click', () => setMode('register'));
 
+$('pw-toggle').addEventListener('click', () => {
+  const show = $('password').type === 'password';
+  $('password').type = show ? 'text' : 'password';
+  $('pw-toggle').replaceChildren(icon(show ? 'eye-off' : 'eye'));
+  $('pw-toggle').setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+});
+
 function showAuthError(message) {
   $('auth-error').textContent = message;
   $('auth-error').hidden = false;
@@ -83,9 +193,10 @@ $('auth-form').addEventListener('submit', async (e) => {
   button.disabled = true;
   try {
     me = mode === 'register' ? await vault.register(username, password) : await vault.login(username, password);
-    writeSession(me.key);
+    store.set('vortex-session', me.key);
     $('password').value = '';
     showApp();
+    if (mode === 'register') toast(`Welcome, ${me.display}!`);
   } catch (err) {
     showAuthError(err.message);
   } finally {
@@ -96,25 +207,36 @@ $('auth-form').addEventListener('submit', async (e) => {
 function signOut(message) {
   me = null;
   files = [];
-  writeSession(null);
-  $('app').hidden = true;
-  $('user-box').hidden = true;
-  $('auth').hidden = false;
+  store.set('vortex-session', null);
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close('cancel'));
+  $('app-screen').hidden = true;
+  $('auth-screen').hidden = false;
   $('uploads').replaceChildren();
+  $('uploads-card').hidden = true;
+  $('search').value = '';
   setMode('login');
   if (message) showAuthError(message);
 }
-$('logout').addEventListener('click', () => signOut());
 
 function showApp() {
-  $('auth').hidden = true;
-  $('app').hidden = false;
-  $('user-box').hidden = false;
-  $('user-name').textContent = me.display;
+  $('auth-screen').hidden = true;
+  $('app-screen').hidden = false;
+  $('hello').textContent = `Hi, ${me.display}`;
+  $('account-btn').textContent = me.display[0];
   refresh();
 }
 
-// ------------------------------------------------------------------ file list
+// ------------------------------------------------------------------ files: list, search, sort
+const SORT_KEY = 'vortex-sort';
+$('sort').replaceChildren(...Object.entries(SORTS).map(([value, label]) => {
+  const option = el('option', null, label);
+  option.value = value;
+  return option;
+}));
+$('sort').value = SORTS[store.get(SORT_KEY)] ? store.get(SORT_KEY) : 'name-asc';
+$('sort').addEventListener('change', () => { store.set(SORT_KEY, $('sort').value); render(); });
+$('search').addEventListener('input', () => render());
+
 async function refresh() {
   try {
     files = await vault.list(me.key);
@@ -126,57 +248,75 @@ async function refresh() {
 
 function usedBytes() { return files.reduce((sum, f) => sum + f.size, 0); }
 
-async function renderUsage() {
+async function renderStorage() {
   const used = usedBytes();
   const share = Math.min(used / QUOTA_BYTES, 1);
-  $('usage-text').textContent = `${formatBytes(used)} of ${formatBytes(QUOTA_BYTES)} used`;
-  $('usage-bar').style.width = `${(share * 100).toFixed(1)}%`;
+  $('used').textContent = formatBytes(used);
+  $('of').textContent = `of ${formatBytes(QUOTA_BYTES)}`;
+  $('used-pct').textContent = `${share > 0 && share < 0.01 ? '<1' : Math.round(share * 100)}%`;
+  $('usage-bar').style.width = `${Math.max(share * 100, used ? 1.5 : 0).toFixed(1)}%`;
   const meter = $('usage-bar').parentElement;
   meter.classList.toggle('warn', share >= 0.8 && share < 0.98);
   meter.classList.toggle('full', share >= 0.98);
-  $('limits').textContent = `Up to ${formatBytes(MAX_FILE_BYTES)} per file · ${formatBytes(QUOTA_BYTES)} in total`;
+  $('file-count').textContent = files.length ? `${files.length} file${files.length === 1 ? '' : 's'} · up to ${formatBytes(MAX_FILE_BYTES)} each` : `Up to ${formatBytes(MAX_FILE_BYTES)} per file`;
   const space = await phoneSpace();
-  $('phone-space').textContent = space ? `Stored on this phone · about ${formatBytes(space.free)} free for the app` : 'Stored on this phone';
+  $('phone-space').textContent = space ? `${formatBytes(space.free)} free on phone` : '';
 }
 
 function render() {
-  const items = files.map((f) => {
+  const query = $('search').value.trim().toLowerCase();
+  const shown = sortFiles(files, $('sort').value).filter((f) => !query || f.name.toLowerCase().includes(query));
+
+  $('files').replaceChildren(...shown.map((f) => {
+    const row = el('button', 'file-row');
+    row.type = 'button';
+    const main = el('span', 'fmain');
+    main.append(el('span', 'fname', f.name), el('span', 'fmeta', [formatBytes(f.size), formatDate(f.modified)].filter(Boolean).join(' · ')));
+    const more = el('span', 'more');
+    more.append(icon('more'));
+    row.append(badge(f.name), main, more);
+    row.addEventListener('click', () => openFileSheet(f));
     const li = el('li');
-    const save = el('button', 'small-btn', isPhoneApp() ? 'Save to phone' : 'Download');
-    save.type = 'button';
-    save.addEventListener('click', () => askSave(f));
-    const remove = el('button', 'small-btn del', 'Delete');
-    remove.type = 'button';
-    remove.addEventListener('click', () => askDelete(f));
-    const actions = el('div', 'actions');
-    actions.append(save, remove);
-    li.append(el('span', 'name', f.name), el('span', 'size', formatBytes(f.size)), actions);
+    li.append(row);
     return li;
-  });
-  $('files').replaceChildren(...items);
-  $('files').hidden = files.length === 0;
+  }));
+
   $('empty').hidden = files.length > 0;
-  $('count').textContent = files.length ? `${files.length} file${files.length === 1 ? '' : 's'}` : '';
-  renderUsage();
+  $('no-match').hidden = !(files.length > 0 && shown.length === 0);
+  $('no-match').textContent = `No files match “${$('search').value.trim()}”.`;
+  document.querySelector('.toolbar').hidden = files.length === 0;
+  renderStorage();
 }
 
-// ------------------------------------------------------------------ save a copy / delete
-async function askSave(f) {
-  const where = isPhoneApp() ? 'A copy goes to Documents/VORTEX on this phone.' : '';
-  const yes = await confirmDialog({ title: isPhoneApp() ? 'Save to phone?' : 'Download this file?', text: `${f.name} (${formatBytes(f.size)}). ${where}`, ok: isPhoneApp() ? 'Save' : 'Download' });
-  if (!yes) return;
+// ------------------------------------------------------------------ one file: save a copy / delete
+function openFileSheet(f) {
+  current = f;
+  badge(f.name, $('fs-badge'));
+  $('fs-name').textContent = f.name;
+  $('fs-meta').textContent = [formatBytes(f.size), f.modified ? `added ${formatDate(f.modified)}` : ''].filter(Boolean).join(' · ');
+  $('fs-save').querySelector('b').textContent = isPhoneApp() ? 'Save to phone' : 'Download';
+  $('fs-save').querySelector('small').textContent = isPhoneApp() ? 'Copy to Documents/VORTEX' : 'Save a copy to this computer';
+  openDialog($('file-sheet'));
+}
+
+$('fs-save').addEventListener('click', async () => {
+  const f = current;
+  closeDialog($('file-sheet'));
   try {
     const file = await vault.get(me.key, f.name);
     if (!file) throw new Error('File not found');
+    toast(`Saving ${f.name}…`);
     const place = await exportFile(file, f.name);
     toast(`Saved to ${place}`);
   } catch (err) {
     toast(`${f.name}: ${err.message}`, true);
   }
-}
+});
 
-async function askDelete(f) {
-  const yes = await confirmDialog({ title: 'Delete this file?', text: `${f.name} will be removed for good.`, ok: 'Delete', danger: true });
+$('fs-delete').addEventListener('click', async () => {
+  const f = current;
+  closeDialog($('file-sheet'));
+  const yes = await confirmDialog({ title: 'Delete this file?', text: `${f.name} (${formatBytes(f.size)}) will be removed for good.`, ok: 'Delete', danger: true });
   if (!yes) return;
   try {
     await vault.remove(me.key, f.name);
@@ -185,20 +325,29 @@ async function askDelete(f) {
   } catch (err) {
     toast(`${f.name}: ${err.message}`, true);
   }
-}
+});
 
-// ------------------------------------------------------------------ delete account
+// ------------------------------------------------------------------ account sheet
+$('account-btn').addEventListener('click', () => {
+  $('as-avatar').textContent = me.display[0];
+  $('as-name').textContent = me.display;
+  $('as-meta').textContent = `${files.length} file${files.length === 1 ? '' : 's'} · ${formatBytes(usedBytes())} used`;
+  applyTheme();
+  openDialog($('account-sheet'));
+});
+$('as-logout').addEventListener('click', () => signOut());
+
 const deleteDialog = $('delete-dialog');
-$('delete-account').addEventListener('click', () => {
+$('as-delete').addEventListener('click', () => {
+  closeDialog($('account-sheet'));
   const n = files.length;
   $('delete-summary').textContent = n ? `your ${n} file${n === 1 ? '' : 's'} (${formatBytes(usedBytes())})` : 'all your files';
   $('delete-password').value = '';
   $('delete-error').hidden = true;
-  deleteDialog.showModal();
+  openDialog(deleteDialog);
   $('delete-cancel').focus(); // the safe choice is selected by default
 });
-$('delete-cancel').addEventListener('click', () => deleteDialog.close());
-deleteDialog.addEventListener('click', (e) => { if (e.target === deleteDialog) deleteDialog.close(); });
+$('delete-cancel').addEventListener('click', () => closeDialog(deleteDialog));
 
 $('delete-form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -209,9 +358,9 @@ $('delete-form').addEventListener('submit', async (e) => {
   button.disabled = true;
   try {
     await vault.deleteAccount(me.key, password);
-    deleteDialog.close();
+    closeDialog(deleteDialog);
     signOut();
-    toast('Your account and all your files were deleted.');
+    toast('Your account and all its files were deleted.');
   } catch (err) {
     showError(err.message);
   } finally {
@@ -222,6 +371,7 @@ $('delete-form').addEventListener('submit', async (e) => {
 
 // ------------------------------------------------------------------ add files
 function addFile(file) {
+  $('uploads-card').hidden = false;
   const li = el('li');
   const line = el('div', 'line');
   const state = el('span', 'state', 'Saving…');
@@ -232,22 +382,35 @@ function addFile(file) {
   li.append(line, bar);
   $('uploads').prepend(li);
 
+  const fadeOut = (after) => setTimeout(() => {
+    li.classList.add('fading');
+    setTimeout(() => {
+      li.remove();
+      if (!$('uploads').children.length) $('uploads-card').hidden = true;
+    }, 400);
+  }, after);
+
   vault.save(me.key, file, (p) => {
     const pct = Math.round(p * 100);
     fill.style.width = `${pct}%`;
     state.textContent = `${pct}%`;
   }).then(({ name }) => {
     li.className = 'done';
-    state.textContent = name === file.name ? 'Saved' : `Saved as ${name}`;
+    state.textContent = name === file.name ? 'Saved ✓' : `Saved as ${name} ✓`;
     fill.style.width = '100%';
     refresh();
+    fadeOut(2500);
   }, (err) => {
     li.className = 'failed';
     state.textContent = err.message;
     fill.style.width = '100%';
+    fadeOut(9000);
   });
 }
 
+const pickFiles = () => $('file-input').click();
+$('fab').addEventListener('click', pickFiles);
+$('empty-add').addEventListener('click', pickFiles);
 $('file-input').addEventListener('change', (e) => {
   if (me) [...e.target.files].forEach(addFile);
   e.target.value = '';
@@ -262,15 +425,16 @@ addEventListener('drop', (e) => {
 
 // ------------------------------------------------------------------ start
 async function start() {
+  applyTheme();
   setMode('login');
   $('auth-submit').disabled = false;
   if (!navigator.storage?.getDirectory) {
+    $('auth-screen').hidden = false;
     showAuthError('This phone\'s browser engine is too old to store files. Update "Android System WebView" from the Play Store.');
-    $('auth').hidden = false;
     $('auth-submit').disabled = true;
     return;
   }
-  const key = readSession();
+  const key = store.get('vortex-session');
   me = key ? await vault.account(key) : null;
   if (me) showApp();
   else signOut();

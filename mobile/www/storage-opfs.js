@@ -52,7 +52,9 @@ export const opfsBackend = {
     if (!dir) return [];
     const files = [];
     for await (const [name, handle] of dir.entries()) {
-      if (handle.kind === 'file') files.push({ name, size: (await handle.getFile()).size });
+      if (handle.kind !== 'file') continue;
+      const file = await handle.getFile();
+      files.push({ name, size: file.size, modified: file.lastModified });
     }
     return files;
   },

@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Vault, cleanFilename, formatBytes, hashPassword, checkPassword, MB } from '../www/core.js';
+import { Vault, cleanFilename, formatBytes, hashPassword, checkPassword, sortFiles, MB } from '../www/core.js';
 import { memoryBackend } from './memory-backend.js';
 
 const file = (name, size) => new File([new Uint8Array(size)], name);
+const plain = (files) => files.map(({ name, size }) => ({ name, size }));  // without dates
 const newVault = (opts) => {
   const backend = memoryBackend();
   return { vault: new Vault(backend, opts), backend };
@@ -57,7 +58,7 @@ test('save, list, read back, delete', async () => {
   const { vault } = newVault();
   const { key } = await vault.register('alice', 'secret123');
   await vault.save(key, new File(['hello'], 'notes.txt'));
-  assert.deepEqual(await vault.list(key), [{ name: 'notes.txt', size: 5 }]);
+  assert.deepEqual(plain(await vault.list(key)), [{ name: 'notes.txt', size: 5 }]);
   assert.equal(await (await vault.get(key, 'notes.txt')).text(), 'hello');
   await vault.remove(key, 'notes.txt');
   assert.deepEqual(await vault.list(key), []);
@@ -129,7 +130,7 @@ test('deleting an account removes its files and the account, and nobody else\'s'
   assert.equal(await vault.account(alice), null);
   assert.deepEqual(await vault.list(alice), []);
   await assert.rejects(vault.login('alice', 'secret123'), /Wrong username or password/);
-  assert.deepEqual(await vault.list(bob), [{ name: 'keep.txt', size: 1 }]);
+  assert.deepEqual(plain(await vault.list(bob)), [{ name: 'keep.txt', size: 1 }]);
 });
 
 test('deleting an account needs the right password', async () => {
@@ -144,4 +145,36 @@ test('sizes are shown in readable units', () => {
   assert.equal(formatBytes(512), '512 B');
   assert.equal(formatBytes(1536), '1.5 KB');
   assert.equal(formatBytes(5 * 1024 * MB), '5.0 GB');
+});
+
+
+// ------------------------------------------------------------------ sorting
+test('files remember when they were saved', async () => {
+  const { vault } = newVault();
+  const { key } = await vault.register('alice', 'secret123');
+  await vault.save(key, new File(['1'], 'first.txt'));
+  await vault.save(key, new File(['2'], 'second.txt'));
+  const [first, second] = await vault.list(key);
+  assert.ok(second.modified > first.modified);
+});
+
+test('sorting: natural A-Z and Z-A, ignoring capitals', () => {
+  const files = [{ name: 'photo10.jpg', size: 1 }, { name: 'Banana.txt', size: 1 }, { name: 'photo2.jpg', size: 1 }, { name: 'apple.pdf', size: 1 }];
+  assert.deepEqual(sortFiles(files, 'name-asc').map((f) => f.name), ['apple.pdf', 'Banana.txt', 'photo2.jpg', 'photo10.jpg']);
+  assert.deepEqual(sortFiles(files, 'name-desc').map((f) => f.name), ['photo10.jpg', 'photo2.jpg', 'Banana.txt', 'apple.pdf']);
+});
+
+test('sorting: by date and by size, ties broken by name', () => {
+  const files = [
+    { name: 'b.txt', size: 50, modified: 2000 },
+    { name: 'a.txt', size: 50, modified: 3000 },
+    { name: 'c.txt', size: 10, modified: 1000 },
+  ];
+  const names = (mode) => sortFiles(files, mode).map((f) => f.name);
+  assert.deepEqual(names('newest'), ['a.txt', 'b.txt', 'c.txt']);
+  assert.deepEqual(names('oldest'), ['c.txt', 'b.txt', 'a.txt']);
+  assert.deepEqual(names('largest'), ['a.txt', 'b.txt', 'c.txt']);
+  assert.deepEqual(names('smallest'), ['c.txt', 'a.txt', 'b.txt']);
+  assert.deepEqual(names('unknown-mode'), ['a.txt', 'b.txt', 'c.txt']);  // falls back to A-Z
+  assert.deepEqual(files.map((f) => f.name), ['b.txt', 'a.txt', 'c.txt']);  // original list untouched
 });
